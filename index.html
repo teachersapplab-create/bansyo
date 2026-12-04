@@ -2050,6 +2050,11 @@ body{padding:env(safe-area-inset-top,0) env(safe-area-inset-right,0) env(safe-ar
 .co-where .lbl{display:flex;align-items:baseline;gap:8px;border:0;padding:0;font-size:10.5px;font-weight:700;letter-spacing:.05em;color:var(--tx3)}
 .co-where .lbl .q{font-weight:500;letter-spacing:0;color:var(--tx2);font-size:12px;white-space:normal}
 .co-where .pic{align-self:flex-start;border-radius:6px;overflow:hidden;background:#14171b;line-height:0}
+.mt-rvbody{display:flex;flex-direction:column;gap:10px}
+.mt-rvbody .pi-note{margin:0}
+.mt-rvimg{width:100%;height:auto;border-radius:8px;border:1px solid rgba(127,127,127,.35);background:#1b2b22}
+.mt-rvbody .pi-paste{min-height:130px;flex:0 0 auto}
+.mt-rvbtn{margin-top:6px}
 </style>
 </head>
 <body>
@@ -5833,7 +5838,7 @@ async function setLang(k) {
 const APP = {
   name: T("板書計画Studio"),
   kana: T("ばんしょけいかくスタジオ"),
-  version: "1.34.0",
+  version: "1.34.1",
   vendor: T("先生のための道具箱"),
   copyright: T("© 2026 先生のための道具箱"),
 };
@@ -39887,6 +39892,52 @@ function mtTagNote(ctx, en) {
     : `画像の資料は、元の紙面と、同じ紙面に番号の枠を付けたものの2枚を続けて添付しています。文字や数は元の紙面で読み、番号の枠の紙面は図を選ぶときだけ使ってください。`) : "";
   return "- " + where + dual;
 }
+/* 黒板の大きさから、配置を考えるための数の目安（指示文と、配置の見直しの頼みで共用。2026-12-04）。
+   アプリが位置を決めるのではなく、サービスが区画を考えるときの物差しとして渡す */
+function mtBoardGuide(gw, gh) {
+  const M = Math.round(gh * 0.02);
+  const body = Math.round(gh * 0.055), big = Math.round(gh * 0.07);
+  const ratio = gw / gh;
+  const cols = ratio >= 2.5 ? [4, 5] : ratio >= 1.6 ? [3, 4] : [2, 3];
+  const inner = gw - 2 * M;
+  const r = ratio >= 1 ? (Math.round(ratio * 10) / 10) + " : 1" : "1 : " + (Math.round(10 / ratio) / 10);
+  return {
+    M, body, big, cols, ratio: r,
+    perRow: Math.floor(inner / body), rows: Math.floor((gh - 2 * M) / (body * 1.35)),
+    colW: [Math.round(inner / cols[1]), Math.round(inner / cols[0])],
+    right: gw - M, bottom: gh - M,
+  };
+}
+/* 黒板の大きさ・量の目安・配置の手順（構図の型を使わないとき）。plan は構想から作るとき */
+function mtLayoutLines(ctx, en) {
+  const { gw, gh } = ctx, L = mtBoardGuide(gw, gh);
+  const b = ctx.board || null;
+  const vert = ctx.dir === "v";
+  const px = b && b.width ? (en ? ` (the app's board is ${b.width} × ${b.height} pixels; these units are that scaled to ${gw} × ${gh})` : `（アプリの黒板は ${b.width}×${b.height} 画素。座標はそれを ${gw}×${gh} に縮めた単位）`) : "";
+  return en ? [
+    ``, `# Board size and how much fits`,
+    `- The board is width ${gw} × height ${gh} in coordinate units (width : height = ${L.ratio})${px}.`,
+    `- With body text at size ${L.body}, one line across the whole board holds about ${L.perRow} full-width characters, and the board holds about ${L.rows} lines from top to bottom. Use these numbers to judge how much content fills the board.`,
+    `- A board of this shape is usually divided into about ${L.cols[0]}–${L.cols[1]} areas side by side (each about ${L.colW[0]}–${L.colW[1]} wide). Areas need not be equal: make the area for comparing ideas wider. This is a guide, not a rule.`,
+    ``, `# How to decide the placement (do these steps in order)`,
+    `1. First divide the board into areas along the flow of the lesson and write them in "areas": [{"name", "x", "y", "w", "h", "items": [n of the items placed in it]}]. ${vert ? "For vertical writing the flow goes from the right edge to the left edge." : "The flow goes from the left edge to the right edge."} Together the areas cover the board from x = ${L.M} to x = ${L.right} and from y = ${L.M} to y = ${L.bottom}; do not leave an unused band.`,
+    `2. Then place each item inside its area. In every area, text and figures use about 80% of the area's width and at least 70% of its height. When an area has little content, make its text larger (body ${L.body}–${Math.round(L.body * 1.4)}, title and goal ${L.big} or more) and its figures as large as the area allows; do not stretch text just to fill space. When an area has too much, widen it or shorten the text (never smaller than ${L.body}).`,
+    `3. Before answering, check with real sizes: ${vert ? `the leftmost item reaches x ≤ ${L.M * 3}` : `the rightmost item reaches x + w ≥ ${gw - L.M * 3}`}, every area is used down toward its bottom, there is no empty place larger than about one sixth of the board (except "space" areas meant for students' ideas), nothing overlaps, and each heading/figure stays next to its content. If a check fails, go back to step 1.`,
+    `- "w" of text is only the wrap width. The line drawn is as long as its characters: full-width characters are about size wide each, half-width about 0.55 × size. A short line with a large w still leaves the right part empty, so set w close to the real length of the longest line, and fill an area by size and arrangement, not by w.`,
+    `- If body text is smaller than ${Math.round(gh * 0.042)}, the app enlarges it; if anything goes outside the board, the app shrinks the whole board. Both spoil your layout, so give sizes that already fit.`,
+  ] : [
+    ``, `# 黒板の大きさと、入る量の目安`,
+    `- 黒板は座標の単位で 幅${gw}×高さ${gh}（横：縦＝${L.ratio}）${px}。`,
+    `- 本文の字を size ${L.body} で書くと、黒板の左端から右端まで1行におよそ ${L.perRow} 字（全角）、上から下までおよそ ${L.rows} 行入ります。この数で、中身の量と黒板の広さが合っているかを考えてください。`,
+    `- この形の黒板は、ふつう横に ${L.cols[0]}〜${L.cols[1]} 個ほどの区画に分けて使います（1区画の幅はおよそ ${L.colW[0]}〜${L.colW[1]}）。区画の幅はそろえなくてよく、考えを比べる区画は広くします。これは目安で、決まりではありません。`,
+    ``, `# 配置の決め方（この順に考えてください）`,
+    `1. まず、学習の流れに沿って黒板を区画に分け、areas に [{"name"：区画の名前, "x", "y", "w", "h", "items"：その区画に置く項目の n の配列}] で書きます。${vert ? "縦書きは、右端から左端へ流れます。" : "横書きは、左端から右端へ流れます。"}区画は合わせて、x が ${L.M} から ${L.right}、y が ${L.M} から ${L.bottom} までの黒板全体を覆うようにし、使わない帯を残しません。`,
+    `2. 次に、各項目をその区画の中に置きます。どの区画でも、字と図で区画の幅のおよそ8割・高さの7割以上を使います。中身が少ない区画は、字を大きく（本文 ${L.body}〜${Math.round(L.body * 1.4)}、題・めあては ${L.big} 以上）し、図を区画に収まる最大の大きさにします。すき間を埋めるためだけに字を引き伸ばしたり、関係のないものを持ってきたりはしません。中身が多すぎる区画は、区画を広げるか言葉を短くします（字は ${L.body} より小さくしない）。`,
+    `3. 返す前に、実際の大きさで確かめます：${vert ? `いちばん左の項目が x ${L.M * 3} 以下まで届いている` : `いちばん右の項目の右端（x + w）が ${gw - L.M * 3} 以上まで届いている`}／どの区画も下の方まで使っている／黒板のおよそ6分の1より広い何もない場所がない（子どもの考えを貼る space は別）／重なりがない／見出しや図が中身のすぐそばにある。どれかが満たせないときは、1に戻って区画の分け方から直します。`,
+    `- 文字の w は「折り返す幅」です。実際に書かれる行の長さは字数で決まり、全角1字はおよそ size、半角1字はおよそ size×0.55 の幅です。短い文に大きな w を付けても右側は空いたままなので、w はいちばん長い行の実際の長さに近づけ、区画は字の大きさと並べ方で使い切ります。`,
+    `- 本文の字が ${Math.round(gh * 0.042)} より小さいとアプリが大きくし、黒板からはみ出すとアプリが黒板全体を縮めます。どちらも配置がくずれる原因になるので、はじめから収まる大きさで答えてください。`,
+  ];
+}
 /* ctx = { mats:[{n,role,kind,name,w,h,pages}], gw, gh, color, count, dir, figures, notes, range, aim, wish, lesson:{subject,grade,unit}, minutes } */
 function mtPrompt(ctx) {
   const en = LANG === "en";
@@ -39905,6 +39956,16 @@ function mtPrompt(ctx) {
   const lessonIn = {};
   ["subject", "grade", "unit"].forEach(k => { if (ctx.lesson && ctx.lesson[k]) lessonIn[k] = ctx.lesson[k]; });
   const firstImg = imgs[0] ? imgs[0].n : 1;
+  /* 見本の座標は、この黒板の大きさに比例させる（固定の数で書くと、横長の黒板で左の数割だけに寄せた見本になり、
+     返事がそれをまねて左に寄った。2026-12-04）。見本は黒板の左端から右端までを3つの区画で使う */
+  const L = mtBoardGuide(gw, gh);
+  const R = v => Math.round(v), X = f => R(gw * f), Y = f => R(gh * f);
+  const c1 = M, c1w = X(0.30), c2 = c1 + c1w + X(0.025), c2w = X(0.40), c3 = c2 + c2w + X(0.025), c3w = gw - M - c3;
+  const exAreas = [
+    { name: en ? "Goal and problem" : "めあてと問題", x: c1, y: M, w: c1w, h: gh - 2 * M, items: [1, 2, 3, 4] },
+    { name: en ? "Our ideas" : "みんなの考え", x: c2, y: M, w: c2w, h: gh - 2 * M, items: [5, 6] },
+    { name: en ? "Summary" : "まとめ", x: c3, y: M, w: c3w, h: gh - 2 * M, items: [7, 8] },
+  ];
   const ex = {
     lesson: {
       title: en ? "How to find the area of a trapezoid" : "台形の面積の求め方", subject: en ? "Math" : "算数", grade: en ? "Grade 5" : "5年", unit: en ? "Area" : "面積",
@@ -39914,18 +39975,21 @@ function mtPrompt(ctx) {
     proposals: [{
       title: en ? "Compare the ways" : "考えを比べる板書", concept: "…",
       points: [{ title: en ? "Ideas side by side" : "考えを横に並べる", detail: "…", item: 5 }],
+      areas: exAreas,
       items: [
-        { n: 1, kind: "text", role: "date", text: en ? "Dec 9" : "12月9日", x: M, y: M, w: 120, dir: "h", size: Math.round(gh * 0.045), color: "white", step: 1, phase: 1 },
-        { n: 2, kind: "text", role: "goal", text: en ? "Goal: think about how to find the area of a trapezoid" : "めあて　台形の面積の求め方を考えよう", x: M, y: Math.round(gh * 0.12), w: 300, dir: "h", size: Math.round(gh * 0.055), color: "white", marks: [{ text: en ? "trapezoid" : "台形", style: "yellow" }], step: 2, phase: 1 },
-        { n: 3, kind: "rect", x: M - 6, y: Math.round(gh * 0.11), w: 312, h: Math.round(gh * 0.2), color: "red", step: 2, phase: 1 },
-        ...(figOK ? [{ n: 4, kind: "figure", src: firstImg, regions: [`${firstImg}-3`, `${firstImg}-4`], label: en ? "trapezoid ABCD" : "台形ABCDの図", x: M, y: Math.round(gh * 0.36), w: 220, h: 120, step: 1, phase: 1 }]
-          : [{ n: 4, kind: "math", shape: "trapezoid", grid: { cols: 10, rows: 5 }, points: [[2, 1], [5, 1], [9, 5], [0, 5]], names: "ADCB", lines: [{ from: "A", perp: "BC", dash: "dash", text: en ? "height" : "高さ" }], x: M, y: Math.round(gh * 0.36), w: 220, h: 110, color: "white", step: 1, phase: 1 }]),
-        { n: 5, kind: "text", role: "child", text: "(9+3)×4÷2=24", x: 360, y: Math.round(gh * 0.5), w: 200, dir: "h", size: Math.round(gh * 0.05), color: "lightblue", step: 4, phase: 3 },
-        { n: 6, kind: "space", label: en ? "Our ideas" : "みんなの考え", x: 360, y: Math.round(gh * 0.12), w: 380, h: Math.round(gh * 0.32), step: 3, phase: 2 },
+        { n: 1, kind: "text", role: "date", text: en ? "Dec 9" : "12月9日", x: c1, y: M, w: R(L.body * 5), dir: "h", size: R(gh * 0.05), color: "white", step: 1, phase: 1 },
+        { n: 2, kind: "text", role: "goal", text: en ? "Goal: think about how to find the area of a trapezoid" : "めあて　台形の面積の求め方を考えよう", x: c1 + R(L.body * 0.5), y: Y(0.13) + R(L.body * 0.5), w: c1w - L.body, dir: "h", size: L.big, color: "white", marks: [{ text: en ? "trapezoid" : "台形", style: "yellow" }], step: 2, phase: 1 },
+        { n: 3, kind: "rect", x: c1, y: Y(0.13), w: c1w, h: Y(0.27), color: "red", step: 2, phase: 1 },
+        ...(figOK ? [{ n: 4, kind: "figure", src: firstImg, regions: [`${firstImg}-3`, `${firstImg}-4`], label: en ? "trapezoid ABCD" : "台形ABCDの図", x: c1, y: Y(0.45), w: c1w, h: gh - M - Y(0.45), step: 1, phase: 1 }]
+          : [{ n: 4, kind: "math", shape: "trapezoid", grid: { cols: 10, rows: 5 }, points: [[2, 1], [5, 1], [9, 5], [0, 5]], names: "ADCB", lines: [{ from: "A", perp: "BC", dash: "dash", text: en ? "height" : "高さ" }], x: c1, y: Y(0.45), w: c1w, h: gh - M - Y(0.45), color: "white", step: 1, phase: 1 }]),
+        { n: 5, kind: "space", label: en ? "Our ideas" : "みんなの考え", x: c2, y: M, w: c2w, h: Y(0.58), step: 3, phase: 2 },
+        { n: 6, kind: "text", role: "child", text: "(9+3)×4÷2=24", x: c2, y: M + Y(0.58) + L.body, w: c2w, dir: "h", size: L.body, color: "lightblue", step: 4, phase: 3 },
+        { n: 7, kind: "text", role: "summary", text: en ? "Summary\n(top + bottom) × height ÷ 2" : "まとめ\n（上底＋下底）×高さ÷2", x: c3 + R(L.body * 0.5), y: Y(0.2) + R(L.body * 0.5), w: c3w - L.body, dir: "h", size: L.body, color: "white", marks: [{ text: en ? "Summary" : "まとめ", style: "yellow" }], step: 5, phase: 4 },
+        { n: 8, kind: "rect", x: c3, y: Y(0.2), w: c3w, h: Y(0.4), color: "red", step: 5, phase: 4 },
       ],
       notes: [
         { kind: en ? "question" : "発問", text: en ? "Which shapes we already know could help?" : "これまでに学習した、どの形にすれば求められそうですか。", item: 2, phase: 1 },
-        { kind: en ? "reaction" : "予想される反応", text: "…", item: 5, phase: 3 },
+        { kind: en ? "reaction" : "予想される反応", text: "…", item: 6, phase: 3 },
         { kind: en ? "support" : "支援方法", text: "…", item: 4, phase: 2 },
       ],
     }],
@@ -39935,12 +39999,13 @@ function mtPrompt(ctx) {
       ? { period: 7, total: 10, type: "learn", position: "…", reason: "…", unit: [{ period: 1, title: "…" }, { period: 7, title: en ? "Area of a trapezoid" : "台形の面積" }] }
       : { period: 7, total: 10, type: "learn", position: "…", reason: "…", unit: [{ period: 1, title: "…" }, { period: 7, title: "台形の面積" }] };
     /* 反映先は項目を書いたあとに答えるよう、案の最後に置く */
-    ex.proposals[0].coverage = [{ point: en ? "Cut paper trapezoids and rearrange them" : "画用紙の台形を切って並べかえる", where: "both", items: [4, 6], how: "…" }];
+    ex.proposals[0].coverage = [{ point: en ? "Cut paper trapezoids and rearrange them" : "画用紙の台形を切って並べかえる", where: "both", items: [4, 5], how: "…" }];
   }
   /* 構図の型（第7部v）：座標の代わりに型と枠で答えてもらう。例も型で示す */
   /* アプリの図（diagram・math）で描き直すか。既定は描かず、画像から切り抜く（利用者の判断：切り抜きの方が品質がよい） */
   const draw = ctx.draw === true;
   if (!draw) ex.proposals[0].items = ex.proposals[0].items.filter(it => it.kind !== "math" && it.kind !== "diagram");
+  { const ns = new Set(ex.proposals[0].items.map(it => it.n)); ex.proposals[0].areas.forEach(a => { a.items = a.items.filter(n => ns.has(n)); }); }
   /* 構図の型（第7部v）は、先生が使うと決めたときだけ */
   const useKz = ctx.kouzu === true && typeof kzPromptLines === "function";
   if (useKz) {
@@ -39986,6 +40051,7 @@ function mtPrompt(ctx) {
       plan ? `- Copy problems, numbers, terms and quoted words from the teacher's plan exactly. Terms and facts you add must be correct for this grade.` : `- Copy problems, numbers, terms and quotations from the materials exactly.`,
       `- ${dirLine}`, `- Write board text in the language of the materials.`,
       `- By subject:`, ...MT_SUBJECT_HINTS.en.map(s => "  - " + s),
+      ...(useKz ? [] : mtLayoutLines(ctx, true)),
       ``, `# Figures`,
       ...(plan ? fig2 : [
       figOK ? `- Figures the board needs that cannot be redrawn (important illustrations, photos, solids, nets, complex figures) are cut out of the attached IMAGES with kind "figure" and pasted like a printed poster.` : `- Do not use kind "figure".`]),
@@ -40008,6 +40074,7 @@ function mtPrompt(ctx) {
       `- "space": dotted area for students' ideas. x, y, w, h, label.`,
       draw ? `- "figure", "diagram", "math" and "appfig": see Figures.` : `- "figure": see Figures.`,
       `Every item has n (serial number from 1), step (writing order from 1) and phase (1-based index into lesson.flow).`,
+      useKz ? null : `Write each plan's areas (step 1 of the placement) before its items. The coordinates in the example of the return format only show how to write for this board; change them to fit the content.`,
       ...kzLines,
       ``, `# Teacher's notes`,
       plan && !ctx.notes ? `- Put in notes only the points of the teacher's plan that are not written on the board (teacher's actions, grouping, things to prepare). kind is one of "question", "reaction", "support", "caution", "assessment", "materials", "board". item = the n of the related board item, phase = flow index.` : null,
@@ -40054,6 +40121,7 @@ function mtPrompt(ctx) {
       plan ? `- 構想に書かれた問題・数値・用語・「」の言葉は、書かれたとおり正確に写す。補う用語や事実は、その学年で正しいものにする。` : `- 問題文・数値・用語・本文の引用は、資料のとおり正確に写す。`,
       `- ${dirLine}`,
       `- 教科ごとの型：`, ...MT_SUBJECT_HINTS.ja.map(s => "  - " + s),
+      ...(useKz ? [] : mtLayoutLines(ctx, false)),
       ``, `# 図の扱い`,
       ...(plan ? fig2 : [
       figOK ? `- 板書に必要な図のうち、描き直せないもの（大事な挿絵・写真・立体図・展開図・複雑な図）は、添付の画像から kind "figure" で切り抜いて、掲示物のように貼ります。` : `- kind "figure" は使いません。`]),
@@ -40076,6 +40144,7 @@ function mtPrompt(ctx) {
       `- "space"：子どもの考えや名前カードを貼る場所（点線の枠）。x、y、w、h、label。`,
       draw ? `- "figure"・"diagram"・"math"・"appfig"：「図の扱い」のとおり。` : `- "figure"：「図の扱い」のとおり。`,
       `すべての項目に n（1からの通し番号）、step（書く順番。1から。同じ場面に書くものは同じ番号）、phase（lesson.flow の何番目の段階か。1から）を入れる。`,
+      useKz ? null : `案ごとに、areas（区画。「配置の決め方」の1）を items より先に書く。返す形の例の座標は、この黒板での書き方の見本で、中身に合わせて変えてください。`,
       ...kzLines,
       ``, `# 教師用メモ（notes）`,
       plan && !ctx.notes ? `- notes には、構想のうち板書に書かないもの（先生の動き・グループの作り方・準備物など）だけを入れます。kind は "発問"・"予想される反応"・"支援方法"・"注意事項"・"評価場面"・"準備物"・"板書の工夫" のどれか。item は関係する板書の項目の n、phase は授業の段階。` : null,
@@ -41275,7 +41344,131 @@ function mtSanitizeMeta(src, p) {
   /* 構想から作った板書（第7部q）：構想の文章・見立て・反映先 */
   Object.assign(p.material, mtPlanSanitize(m));
 }
-/* =========================================================================
+
+/* ---------- 配置の見直し（2026-12-04） ----------
+   アプリは位置を決めない。組み立てた板書を測って「どこが空いたか・何を縮めたか」をサービスに知らせ、
+   描いた画像を見せて、配置をサービス自身に考え直してもらう（利用者の指示：配置は AI に一任・機械的に詰めない）。
+   boxes = [{n, x0, y0, x1, y1}]（黒板の画素。字は実際に描いた範囲）、b = 黒板 */
+function mtLayoutStats(boxes, b) {
+  const nx = 30, cw = b.width / nx, ny = Math.max(4, Math.round(b.height / cw)), ch = b.height / ny;
+  const sub = 4, SX = nx * sub, SY = ny * sub;
+  const fine = new Uint8Array(SX * SY);
+  boxes.forEach(q => {
+    const a0 = Math.max(0, Math.floor(q.x0 / cw * sub)), a1 = Math.min(SX, Math.ceil(q.x1 / cw * sub));
+    const c0 = Math.max(0, Math.floor(q.y0 / ch * sub)), c1 = Math.min(SY, Math.ceil(q.y1 / ch * sub));
+    for (let y = c0; y < c1; y++) for (let x = a0; x < a1; x++) fine[y * SX + x] = 1;
+  });
+  const used = new Uint8Array(nx * ny);
+  let nUsed = 0;
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    let s = 0;
+    for (let y = 0; y < sub; y++) for (let x = 0; x < sub; x++) s += fine[(j * sub + y) * SX + i * sub + x];
+    if (s >= sub * sub * 0.3) { used[j * nx + i] = 1; nUsed++; }
+  }
+  /* 何もない長方形を大きい順に（見つけたら埋めて次を探す）。小さいもの・細いものは数えない */
+  const occ = used.slice(), empties = [];
+  const largest = () => {
+    const hgt = new Array(nx).fill(0);
+    let best = null;
+    for (let j = 0; j < ny; j++) {
+      for (let i = 0; i < nx; i++) hgt[i] = occ[j * nx + i] ? 0 : hgt[i] + 1;
+      for (let i = 0; i < nx; i++) {
+        let h = Infinity;
+        for (let k = i; k < nx && hgt[k] > 0; k++) {
+          h = Math.min(h, hgt[k]);
+          const ar = h * (k - i + 1);
+          if (!best || ar > best.a) best = { a: ar, i0: i, i1: k, j0: j - h + 1, j1: j };
+        }
+      }
+    }
+    return best;
+  };
+  for (let t = 0; t < 4; t++) {
+    const r = largest();
+    if (!r || r.i1 - r.i0 + 1 < 2 || r.j1 - r.j0 + 1 < 2 || r.a < nx * ny * 0.04) break;
+    empties.push({ x: r.i0 * cw, y: r.j0 * ch, w: (r.i1 - r.i0 + 1) * cw, h: (r.j1 - r.j0 + 1) * ch, frac: r.a / (nx * ny) });
+    for (let j = r.j0; j <= r.j1; j++) for (let i = r.i0; i <= r.i1; i++) occ[j * nx + i] = 1;
+  }
+  const xs0 = boxes.map(q => q.x0), xs1 = boxes.map(q => q.x1), ys0 = boxes.map(q => q.y0), ys1 = boxes.map(q => q.y1);
+  const X0 = boxes.length ? Math.max(0, Math.min(...xs0)) : 0, X1 = boxes.length ? Math.min(b.width, Math.max(...xs1)) : 0;
+  const Y0 = boxes.length ? Math.max(0, Math.min(...ys0)) : 0, Y1 = boxes.length ? Math.min(b.height, Math.max(...ys1)) : 0;
+  return {
+    fill: nUsed / (nx * ny), empties, used: { x0: X0, y0: Y0, x1: X1, y1: Y1 },
+    blank: { l: X0 / b.width, r: (b.width - X1) / b.width, t: Y0 / b.height, b: (b.height - Y1) / b.height },
+  };
+}
+/* 見直しを頼むべきか。adj = {shrink, moved:[n], raised:[{n,size}], clash} */
+function mtReviewReasons(st, adj, vert) {
+  const r = [];
+  if (st.empties.length && st.empties[0].frac >= 0.07) r.push("empty");
+  if ((vert ? st.blank.l : st.blank.r) > 0.08) r.push(vert ? "left" : "right");
+  if (st.blank.b > 0.12) r.push("bottom");
+  if (st.fill < 0.55) r.push("fill");
+  if (adj && adj.shrink < 0.93) r.push("shrink");
+  if (adj && (adj.clash > 0 || (adj.moved || []).length >= 2)) r.push("clash");
+  return r;
+}
+/* 配置のよさ（サービスの2つの配置のうち、どちらを使うかを決めるときだけに使う。位置はいじらない） */
+function mtLayoutScore(st, adj) {
+  const e = st.empties.length ? st.empties[0].frac : 0;
+  return st.fill - e * 0.6 - Math.max(0, 1 - ((adj && adj.shrink) || 1)) * 0.8 - ((adj && adj.clash) || 0) * 0.04;
+}
+/* 見直しの指示文。prop0 = その案の返事（JSON の形）、st・adj は測った結果、inks = [{n, x, y, w, h}]（座標の単位）、
+   grid = 画像の目盛りの間隔 */
+function mtReviewPrompt(ctx, prop0, st, adj, inks, grid, en) {
+  const { gw, gh } = ctx, L = mtBoardGuide(gw, gh), k = gw / ((ctx.board && ctx.board.width) || gw);
+  const R = v => Math.round(v * k);
+  const vert = ctx.dir === "v";
+  const box = q => `[${R(q.x)}, ${R(q.y)}, ${R(q.w)}, ${R(q.h)}]`;
+  const facts = [];
+  const u = st.used;
+  if (en) {
+    facts.push(`- Text and figures occupy x ${R(u.x0)}–${R(u.x1)} and y ${R(u.y0)}–${R(u.y1)} of the board (width ${gw} × height ${gh}). About ${Math.round(st.fill * 100)}% of the board is used.`);
+    if (st.empties.length) facts.push(`- Empty places ([x, y, w, h], largest first): ${st.empties.map(e => box(e) + ` (${Math.round(e.frac * 100)}% of the board)`).join(", ")}.`);
+    if (adj.raised.length) facts.push(`- Text was too small to read from the back, so the app enlarged it: ${adj.raised.map(q => `n${q.n} → size ${Math.round(q.size * k)}`).join(", ")}. This made those items larger than you planned.`);
+    if (adj.moved.length) facts.push(`- These items overlapped others, so the app moved them down: ${adj.moved.map(n => "n" + n).join(", ")}.`);
+    if (adj.shrink < 0.995) facts.push(`- Something went outside the board, so the app shrank the whole board to ${Math.round(adj.shrink * 100)}%. This is why space is left at the right and bottom.`);
+    if (adj.clash) facts.push(`- ${adj.clash} overlap(s) still remain.`);
+  } else {
+    facts.push(`- 字と図が使っている範囲は x ${R(u.x0)}〜${R(u.x1)}、y ${R(u.y0)}〜${R(u.y1)} です（黒板は 幅${gw}×高さ${gh}）。黒板のおよそ ${Math.round(st.fill * 100)}％を使っています。`);
+    if (st.empties.length) facts.push(`- 何も書かれていない場所（[x, y, w, h]、広い順）：${st.empties.map(e => box(e) + `（黒板の${Math.round(e.frac * 100)}％）`).join("、")}。`);
+    if (adj.raised.length) facts.push(`- 後ろの席から読めない小さな字だったため、アプリが大きくしました：${adj.raised.map(q => `n${q.n} → size ${Math.round(q.size * k)}`).join("、")}。そのぶん、考えた大きさより大きくなっています。`);
+    if (adj.moved.length) facts.push(`- ほかの項目と重なったため、アプリが下へずらしました：${adj.moved.map(n => "n" + n).join("、")}。`);
+    if (adj.shrink < 0.995) facts.push(`- 黒板からはみ出したため、アプリが黒板全体を ${Math.round(adj.shrink * 100)}％に縮めました。右や下に余白ができているのはこのためです。`);
+    if (adj.clash) facts.push(`- 重なりがまだ ${adj.clash} か所残っています。`);
+  }
+  const inkLine = inks.map(q => `n${q.n}: [${R(q.x)}, ${R(q.y)}, ${R(q.w)}, ${R(q.h)}]`).join(en ? ", " : "、");
+  const json = JSON.stringify(prop0);
+  return (en ? [
+    `You are the teacher who designed the blackboard plan below. The attached image is that plan drawn by the app exactly as you wrote it (after the app's adjustments listed below). Thin magenta lines are coordinate lines every ${grid} units with their values at the edges, and the small magenta tags show each item's n. The lines and tags are not part of the board.`,
+    ``, `# What the app measured`, ...facts,
+    `- The real drawn range of each item ([x, y, w, h], in coordinate units): ${inkLine}.`,
+    ``, `# What to do`,
+    `Look at the image and decide the placement again so that the board is easy for students to follow and the whole board is used in a balanced way. You decide the placement; the app keeps your new positions as they are.`,
+    `- You may rethink the division into areas from scratch so that the position shows the flow of the lesson (goal → problem → ideas → comparison → summary${vert ? ", from right to left" : ", from left to right"}). Rewrite "areas" too.`,
+    `- Do not leave empty places: give each area a width and height that match its content, and make the important items (goal, the problem's figure, students' ideas, the summary) larger. Do not move unrelated things into a gap, and do not stretch text only to fill space.`,
+    `- Keep headings with their content and figures with their labels and formulas.`,
+    `- Use the real sizes above: horizontal text needs about (number of characters × size) of width per line and lines × size × 1.35 of height. Body text size ${L.body} or more. Keep everything inside x ${L.M}–${L.right}, y ${L.M}–${L.bottom}, without overlaps, so that the app does not have to enlarge, move or shrink anything.`,
+    `- Do not change what is written (text, latex, regions, crop, rows, labels), n, step, phase or colors. Change only areas and each item's x, y, w, h and size (x1, y1, x2, y2 for lines and arrows). You may add or remove only frames (rect, ellipse), lines and arrows.`,
+    ``, `# The plan as you wrote it`, json,
+    ``, `# Return format`,
+    `Return ONLY JSON: {"proposals":[ this one plan, complete, in the same format (title, concept, points, areas, items, notes) ]}. No preface, explanation or code fences.`,
+  ] : [
+    `あなたは、下の板書計画を考えた教師です。添付の画像は、その案をアプリがそのとおりに黒板へ描いたものです（下に書いたアプリの手直しのあとの姿）。細い赤紫の線は ${grid} ごとの座標の目盛りで、端に値を書いてあります。小さな赤紫の札は各項目の n です。線と札は板書の一部ではありません。`,
+    ``, `# アプリが測った結果`, ...facts,
+    `- 各項目が実際に描かれた範囲（[x, y, w, h]、座標の単位）：${inkLine}。`,
+    ``, `# お願い`,
+    `画像を見て、子どもにとって分かりやすく、黒板全体をバランスよく使った板書になるよう、配置を考え直してください。配置はあなたが決めます。アプリは、あなたが決めた位置をそのまま使います。`,
+    `- 位置そのものが学習の流れ（めあて→問題→考え→比べる→まとめ${vert ? "。右から左へ" : "。左から右へ"}）を表すよう、区画の分け方から考え直してかまいません。areas も書き直します。`,
+    `- 何もない場所が残らないよう、各区画の幅と高さを中身の量に合わせて配り直し、大事な項目（めあて・問題の図・子どもの考え・まとめ）を大きくします。すき間を埋めるために関係のないものを持ってきたり、字をむやみに引き伸ばしたりはしません。`,
+    `- 見出しと中身、図とその記号・式・説明は、ひとかたまりのまま離さないでください。`,
+    `- 上の実際の大きさを使って見積もります：横書きの字は1行に（字数×size）の幅、高さは 行数×size×1.35。本文は size ${L.body} 以上。すべてを x ${L.M}〜${L.right}、y ${L.M}〜${L.bottom} に収め、重ねないでください（アプリが字を大きくしたり、ずらしたり、全体を縮めたりしなくて済むように）。`,
+    `- 書く中身（text・latex・regions・crop・rows・label）、n、step、phase、色は変えません。変えてよいのは areas と、各項目の x・y・w・h・size（線と矢印は x1・y1・x2・y2）だけです。足したり消したりしてよいのは、囲みの枠（rect・ellipse）・線・矢印だけです。`,
+    ``, `# あなたが書いた案`, json,
+    ``, `# 返す形`,
+    `{"proposals":[ この案ひとつを、同じ形でまるごと（title・concept・points・areas・items・notes） ]} の JSON だけを返してください。前置き・説明・コードの囲みは書かないでください。`,
+  ]).join("\n");
+}/* =========================================================================
    第7部nf：アプリの図（挿入の一覧にある図）を、返事から組み立てる
    -------------------------------------------------------------------------
    教材から板書を作る（「アプリの図で描き直す」）・板書の改善案（「アプリの図・グラフを使う」）で共用。
@@ -41863,6 +42056,32 @@ const MT_ACCEPT = "image/png,image/jpeg,image/webp,image/gif,application/pdf,.pd
 const MT_IMAGE_LONG = 2400;   /* 取り込んだ画像を持っておく大きさ（送る・切り抜く元） */
 const MT_TEXT_MAX = 60000;
 
+/* 配置の見直し（2026-12-04）の英語の表示 */
+const MT_REVIEW_I18N_EN = {
+  "組み立てた板書を確かめています…": "Checking the board that was put together…",
+  "空いた所やはみ出しがあれば、描いた板書を見せて、配置を考え直してもらいます。": "If there are empty places or things outside the board, the drawn board is shown to the service so that it can rethink the placement.",
+  "見直しをやめて、いまの配置で作る": "Skip the review and use the current placement",
+  "案{0}を見直しています": "Reviewing plan {0}", "配置を見直しています": "Reviewing the placement",
+  "{0}がもう一度、配置を見直しています": "{0} is reviewing the placement once more",
+  "{0}が、描いた板書を見て配置を見直しています": "{0} is looking at the drawn board and reviewing the placement",
+  "1〜3分ほどかかります。やめると、いまの配置のまま作ります。": "This takes about 1–3 minutes. If you stop, the current placement is kept.",
+  "配置を見直した板書にしました": "Used the board with the reviewed placement",
+  "見直した配置を読み取れなかったか、前より分かりにくくなったため、元の配置のままにしました": "The reviewed placement could not be read or was not better, so the original placement was kept",
+  "空いた所やはみ出しが見つかりました。": "Empty places or overflow were found. ",
+  "大きな空きやはみ出しは見つかりませんでしたが、見直しを頼めます。": "No large empty places or overflow were found, but you can still ask for a review. ",
+  "配置を見直してもらいますか": "Ask for a placement review?",
+  "描いた板書の画像を見せて、配置を考え直してもらいます（1〜3分ほど）。": "The drawn board is shown to the service so that it can rethink the placement (about 1–3 minutes).",
+  "見直してもらう": "Ask for a review",
+  "この板書の画像と指示文を、案を作ったのと同じサービスに送り、返事を下に貼り付けてください。": "Send this board image and the instructions to the same service that made the plan, then paste its reply below.",
+  "配置の見直しを頼む": "Ask for a placement review", "この返事で配置を直す": "Fix the placement with this reply",
+  "描いた板書を見てもらい、配置を見直した案です。": "This plan's placement was reviewed by looking at the drawn board.",
+  "配置を見直してもらう": "Review the placement",
+  "描いた板書の画像を見せて、空いた所やはみ出しを直すよう、配置を考え直してもらいます": "Show the drawn board to the service and ask it to rethink the placement to fix empty places and overflow",
+  "組み立てた板書を見せて配置を見直してもらう": "Show the finished board and have the placement reviewed",
+  "できた板書に空いた所やはみ出しがあれば、描いた板書の画像を見せて、配置を考え直してもらいます。1〜3分ほど長くかかります。": "If the finished board has empty places or overflow, the drawn board is shown to the service so that it can rethink the placement. Takes about 1–3 minutes longer.",
+};
+for (const k in MT_REVIEW_I18N_EN) if (typeof I18N_EN === "object" && !(k in I18N_EN)) I18N_EN[k] = MT_REVIEW_I18N_EN[k];
+
 /* ---------- 入口 ---------- */
 /* opt.mode === "plan"：構想から板書を作る（第7部q・r）。画面・送り方・組み立てはこのモードと共用 */
 function materialBoardDialog(opt) {
@@ -41884,6 +42103,8 @@ function materialBoardDialog(opt) {
       kouzu: st.kouzuOn === true, kouzuTypes: Array.isArray(st.kouzuTypes) ? st.kouzuTypes.filter(k => KZ_TYPES[k]).slice(0, 3) : [],
       /* アプリの図（線分図・数直線・算数の図形）で描き直すか。既定は描かず、添付の画像から切り抜く */
       draw: st.drawFigs === true,
+      /* 配置の見直し（2026-12-04）：組み立てた板書を画像にして見せ、配置を考え直してもらう。既定はする */
+      review: st.reviewLayout !== false,
       /* いま開いている授業が白紙なら、その教科・学年を手がかりにする */
       grade: objs().length ? "" : pr.grade || "", subject: objs().length ? "" : pr.subject || "", unit: "",
     },
@@ -42386,6 +42607,7 @@ function mtRenderSide() {
     mtToggle(T("教材の図を切り抜いて貼る"), T("問題の図・立体図・グラフなどを、画像の資料から切り抜いて掲示物のように貼ります。"), o.figures, v => { o.figures = v; mtSaveSettings({ figures: v }); }),
     mtToggle(T("アプリの図で描き直す"), T("線分図・数直線・図形・グラフ・展開図・理科や社会の図など、挿入の一覧にある図を、あとで直せるアプリの図として描きます。オフのときは描かず、添付した画像から図を切り抜いて貼ります（表は文字で書きます）。"), o.draw, v => { o.draw = v; mtSaveSettings({ drawFigs: v }); }),
     mtToggle(T("発問などを教師用メモに入れる"), T("主な発問・予想される反応・支援・評価を、板書のものにメモとして付けます。"), o.notes, v => { o.notes = v; mtSaveSettings({ notes: v }); }),
+    ...(MT.method !== "manual" ? [mtToggle(T("組み立てた板書を見せて配置を見直してもらう"), T("できた板書に空いた所やはみ出しがあれば、描いた板書の画像を見せて、配置を考え直してもらいます。1〜3分ほど長くかかります。"), o.review, v => { o.review = v; mtSaveSettings({ reviewLayout: v }); })] : []),
     field("wish", T("そのほかの希望（任意）"), T("例：子どもの考えを3つ並べたい／色は3色まで／右端に適用問題"), 2),
     el("div", { class: "pi-eyebrow co-gap", text: T("使うサービス") }),
     mtMethodCards(),
@@ -42602,8 +42824,14 @@ function mtAccept(text, truncated) {
   const r = mtParse(text, MT.ctx.gw, MT.ctx.gh, mtImageSrcs(MT.ctx), { noDraw: !MT.ctx.draw });
   if (r.error) { mtRenderFailure(piError("empty", 200, r.error === "nojson" ? T("返事に結果のデータが見つかりませんでした。") : T("返事から板書の案を読み取れませんでした。")), text); return; }
   if (truncated) r.truncated = true;
+  /* 配置の見直しで「あなたが書いた案」として見せるため、返事の案をそのまま持っておく */
+  try {
+    const ex = piExtractJson(text), root = ex && ex.data;
+    const list = root && (Array.isArray(root) ? root : Array.isArray(root.proposals) ? root.proposals : Array.isArray(root.plans) ? root.plans : Array.isArray(root.boards) ? root.boards : [root]);
+    if (list && list.length === r.proposals.length) r.proposals.forEach((p, i) => { if (list[i] && typeof list[i] === "object" && !Array.isArray(list[i])) p._raw = list[i]; });
+  } catch (e) { /* 無くても見直しはできる */ }
   MT.result = r;
-  MT.saved = null; MT.sel = 0;
+  MT.saved = null; MT.sel = 0; MT.reviewDone = false;
   mtGo(3);
 }
 
@@ -42817,21 +43045,81 @@ function mtInkExtNow(o) {
   const ix = x0 / s - pad, iy = y0 / s - pad, iw = (x1 + 1) / s - pad, ih = (y1 + 1) / s - pad;
   return { l: Math.max(0, -ix), t: Math.max(0, -iy), r: Math.max(0, iw - o.width), b: Math.max(0, ih - o.height) };
 }
-/* 全体が黒板からはみ出していたら、左上をそろえて全体を同じ割合で縮める（最小で 0.6 倍）。押し戻して重なるのを防ぐ */
+/* 全体が黒板からはみ出していたら、全体を同じ割合で縮める（最小で 0.5 倍）。押し戻して重なるのを防ぐ。戻り値は縮めた割合。
+   以前は左上をそろえて縮めていたので、下にはみ出しただけでも右側に大きな余白が残った（「左に寄る」の一因・2026-12-04）。
+   いまは、ものの大きさは同じ割合で縮め、置き場所（まとまりの中心）は縦と横で別々に、はみ出した向きだけ必要な分だけ寄せる。
+   はみ出していない向きの位置はサービスの返事のまま。並べ替えや詰め直しはしない。
+   枠とその中身・同じグループは1つのまとまりとして動かす（中身が枠から出ないように）。線と矢印の端は、近いまとまりに付いていく */
 function mtFitBoard(objs, b, ext) {
   const tops = objs.filter(o => !o.parentId);
-  if (!tops.length) return;
+  if (!tops.length) return 1;
   const m = Math.round(Math.min(b.width, b.height) * 0.012);
-  const bs = tops.map(o => { const e = (ext && ext(o)) || { l: 0, t: 0, r: 0, b: 0 }; return { x0: o.x - e.l, y0: o.y - e.t, x1: o.x + o.width + e.r, y1: o.y + o.height + e.b }; });
+  const boxOf = o => { const e = (ext && ext(o)) || { l: 0, t: 0, r: 0, b: 0 }; return { x0: o.x - e.l, y0: o.y - e.t, x1: o.x + o.width + e.r, y1: o.y + o.height + e.b }; };
+  const bs = tops.map(boxOf);
   const X0 = Math.min(...bs.map(q => q.x0)), Y0 = Math.min(...bs.map(q => q.y0)), X1 = Math.max(...bs.map(q => q.x1)), Y1 = Math.max(...bs.map(q => q.y1));
-  if (X0 >= 0 && Y0 >= 0 && X1 <= b.width && Y1 <= b.height) return;
-  const ox = Math.min(X0, m), oy = Math.min(Y0, m);
-  const f = Math.max(0.5, Math.min(1, (b.width - m - ox) / (X1 - ox), (b.height - m - oy) / (Y1 - oy)));
-  tops.forEach(o => {
-    o.x = Math.round(Math.max(m, ox) + (o.x - ox) * f); o.y = Math.round(Math.max(m, oy) + (o.y - oy) * f);
-    o.width = Math.round(o.width * f); o.height = Math.round(o.height * f);
-    SCALE_PROPS.forEach(k => { if (typeof o.props[k] === "number") o.props[k] = k === "strokeWidth" || k === "innerWidth" ? Math.max(2, o.props[k] * f) : o.props[k] * f; });
+  if (X0 >= 0 && Y0 >= 0 && X1 <= b.width && Y1 <= b.height) return 1;
+  const lox = Math.max(m, Math.min(X0, b.width)), loy = Math.max(m, Math.min(Y0, b.height));
+  const hix = b.width - m, hiy = b.height - m;
+  const f = Math.max(0.5, Math.min(1, (hix - lox) / Math.max(1, X1 - X0), (hiy - loy) / Math.max(1, Y1 - Y0)));
+  /* まとまり：枠と、中心が枠の中にあるもの／同じグループ */
+  const isLn = o => o.type === "shape" && o.props && (o.props.kind === "line" || o.props.kind === "arrow");
+  const lineish = tops.filter(isLn), solids = tops.filter(o => !isLn(o));
+  const par = new Map(solids.map(o => [o, o]));
+  const root = o => { while (par.get(o) !== o) o = par.get(o); return o; };
+  const join = (a, c) => { const ra = root(a), rc = root(c); if (ra !== rc) par.set(ra, rc); };
+  const byG = new Map();
+  solids.forEach(o => { if (o.groupId) { if (byG.has(o.groupId)) join(o, byG.get(o.groupId)); else byG.set(o.groupId, o); } });
+  solids.filter(mtIsFrame).forEach(fr => solids.forEach(o => {
+    if (o === fr) return;
+    const cx = o.x + o.width / 2, cy = o.y + o.height / 2;
+    if (cx > fr.x && cx < fr.x + fr.width && cy > fr.y && cy < fr.y + fr.height) join(o, fr);
+  }));
+  const clusters = new Map();
+  solids.forEach(o => { const r = root(o); if (!clusters.has(r)) clusters.set(r, []); clusters.get(r).push(o); });
+  const cl = [...clusters.values()].map(list => {
+    const q = list.map(boxOf);
+    const x0 = Math.min(...q.map(v => v.x0)), y0 = Math.min(...q.map(v => v.y0)), x1 = Math.max(...q.map(v => v.x1)), y1 = Math.max(...q.map(v => v.y1));
+    return { list, x0, y0, x1, y1, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0 };
   });
+  /* 縦と横それぞれの、置き場所を寄せる割合 a（f 以上 1 以下）。a = f なら以前と同じ縮め方、a = 1 ならその向きの位置は返事のまま */
+  const axis = (lo0, lo, hi, cKey, sKey) => {
+    let a = 1;
+    cl.forEach(c => {
+      const d = c[cKey] - lo0;
+      if (d > 0) a = Math.min(a, (hi - c[sKey] * f / 2 - lo) / d);
+    });
+    return Math.max(f, Math.min(1, a));
+  };
+  const ox0 = X0, oy0 = Y0;
+  const ax = axis(ox0, lox, hix, "cx", "w"), ay = axis(oy0, loy, hiy, "cy", "h");
+  const mapX = x => lox + (x - ox0) * ax, mapY = y => loy + (y - oy0) * ay;
+  const scaleProps = o => SCALE_PROPS.forEach(k => { if (typeof o.props[k] === "number") o.props[k] = k === "strokeWidth" || k === "innerWidth" ? Math.max(2, o.props[k] * f) : o.props[k] * f; });
+  const moved = cl.map(c => ({ c, ncx: mapX(c.cx), ncy: mapY(c.cy) }));
+  moved.forEach(({ c, ncx, ncy }) => c.list.forEach(o => {
+    o.x = Math.round(ncx + (o.x - c.cx) * f); o.y = Math.round(ncy + (o.y - c.cy) * f);
+    o.width = Math.round(o.width * f); o.height = Math.round(o.height * f);
+    scaleProps(o);
+  }));
+  /* 線・矢印：両はしを、近くのまとまり（縁から黒板の高さの4％以内）に付けて動かす。無ければ縦横の割合で */
+  const near = b.height * 0.04;
+  const mapPt = (px, py) => {
+    let best = null, bd = Infinity;
+    moved.forEach(mv => {
+      const c = mv.c, dx = Math.max(c.x0 - px, 0, px - c.x1), dy = Math.max(c.y0 - py, 0, py - c.y1), d = Math.hypot(dx, dy);
+      if (d <= near && d < bd) { bd = d; best = mv; }
+    });
+    return best ? [best.ncx + (px - best.c.cx) * f, best.ncy + (py - best.c.cy) * f] : [mapX(px), mapY(py)];
+  };
+  lineish.forEach(o => {
+    const p1 = (o.props && o.props.p1) || [0, 0];
+    const sx = o.x + p1[0] * o.width, sy = o.y + p1[1] * o.height, ex = o.x + (1 - p1[0]) * o.width, ey = o.y + (1 - p1[1]) * o.height;
+    const [nsx, nsy] = mapPt(sx, sy), [nex, ney] = mapPt(ex, ey);
+    o.x = Math.round(Math.min(nsx, nex)); o.y = Math.round(Math.min(nsy, ney));
+    o.width = Math.round(Math.abs(nex - nsx)); o.height = Math.round(Math.abs(ney - nsy));
+    if (o.props && o.props.p1) o.props.p1 = [nsx <= nex ? 0 : 1, nsy <= ney ? 0 : 1];
+    scaleProps(o);
+  });
+  return f;
 }
 /* 重なりの数（字・図どうしと、枠の線をまたぐもの）。検証用 */
 function mtCountClashes(objs, extOf) {
@@ -42850,6 +43138,151 @@ function mtCountClashes(objs, extOf) {
     if (cx > f.x && cx < f.x + f.width && cy > f.y && cy < f.y + f.height && !(A.x0 >= f.x - 2 && A.y0 >= f.y - 2 && A.x1 <= f.x + f.width + 2 && A.y1 <= f.y + f.height + 2)) n++;
   }));
   return n;
+}
+/* ---------- 配置の見直し（2026-12-04）：組み立てた板書を測り、画像にして、サービス自身に配置を考え直してもらう ---------- */
+/* 実際に描かれた範囲（文字の箱は折り返し幅なので、字の無い右側まで含んでしまう。字のインクで測る） */
+const MT_INKBOX_MEMO = new Map();
+function mtInkBox(o) {
+  const key = o.type + "|" + Math.round(o.width) + "x" + Math.round(o.height) + "|" + JSON.stringify(o.props);
+  let r = MT_INKBOX_MEMO.get(key);
+  if (r === undefined) {
+    if (MT_INKBOX_MEMO.size > 400) MT_INKBOX_MEMO.clear();
+    r = null;
+    const pad = Math.max(o.width, o.height) * 0.5 + 120, s = Math.min(0.5, 600 / (Math.max(o.width, o.height) + pad * 2));
+    const W = Math.ceil((o.width + pad * 2) * s), H = Math.ceil((o.height + pad * 2) * s);
+    const c = document.createElement("canvas"); c.width = W; c.height = H;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    g.scale(s, s); g.translate(pad - o.x, pad - o.y);
+    let ok = true;
+    try { drawObject(g, o); } catch (e) { ok = false; }
+    if (ok) {
+      const d = g.getImageData(0, 0, W, H).data;
+      let x0 = W, y0 = H, x1 = -1, y1 = -1;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3] > 40) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      if (x1 >= 0) r = { x0: x0 / s - pad + o.x, y0: y0 / s - pad + o.y, x1: (x1 + 1) / s - pad + o.x, y1: (y1 + 1) / s - pad + o.y };
+      if (r) r = { x0: r.x0 - o.x, y0: r.y0 - o.y, x1: r.x1 - o.x, y1: r.y1 - o.y };
+    }
+    MT_INKBOX_MEMO.set(key, r);
+  }
+  return r ? { x0: o.x + r.x0, y0: o.y + r.y0, x1: o.x + r.x1, y1: o.y + r.y1 } : { x0: o.x, y0: o.y, x1: o.x + o.width, y1: o.y + o.height };
+}
+/* 組み立てた案を測る：使っている範囲・何もない場所・項目ごとの実際の範囲 */
+function mtMeasureBuilt(built) {
+  const p = built.project, b = p.board;
+  const nOf = new Map();
+  (built.byN || new Map()).forEach((o, n) => { if (!nOf.has(o)) nOf.set(o, n); });
+  const tops = p.objects.filter(o => !o.parentId && !(o.type === "shape" && o.props && (o.props.kind === "line" || o.props.kind === "arrow")));
+  const boxes = tops.map(o => {
+    /* 枠・場所・画像・表は箱ごと。字・式・図は実際に描いた範囲 */
+    const whole = mtIsFrame(o) || o.type === "image" || o.type === "table";
+    const q = whole ? { x0: o.x, y0: o.y, x1: o.x + o.width, y1: o.y + o.height } : mtInkBox(o);
+    return Object.assign({ n: nOf.get(o) }, q);
+  });
+  const st = mtLayoutStats(boxes, b);
+  const inks = boxes.filter(q => q.n !== undefined).sort((a, c) => a.n - c.n).map(q => ({ n: q.n, x: q.x0, y: q.y0, w: q.x1 - q.x0, h: q.y1 - q.y0 }));
+  return { st, inks };
+}
+/* サービスに見せる画像：描いた板書に、座標の目盛りと項目の番号の札を重ねる */
+async function mtReviewCanvas(built, meas, gw) {
+  const p = built.project, b = p.board;
+  const c = await coRenderProject(p, built.images, 1400);
+  const g = c.getContext("2d");
+  const s = c.width / b.width, u = c.width / gw;
+  const grid = gw >= 1500 ? 200 : gw >= 600 ? 100 : 50;
+  const gh = Math.round(b.height / b.width * gw);
+  g.save();
+  /* 書き出しの変換（黒板の画素→画像）が残っているので、画像の画素で描けるように戻す */
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.strokeStyle = "rgba(255,60,200,0.45)"; g.lineWidth = 1;
+  g.font = "600 13px sans-serif"; g.textBaseline = "top";
+  const tag = (t, x, y) => { const w = g.measureText(t).width + 6; g.fillStyle = "rgba(120,0,90,0.85)"; g.fillRect(x, y, w, 16); g.fillStyle = "#fff"; g.fillText(t, x + 3, y + 1.5); };
+  const taken = [];
+  for (let v = grid; v < gw; v += grid) { const x = Math.round(v * u) + 0.5; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, c.height); g.stroke(); tag(String(v), x + 2, 2); taken.push([x + 2, 2, 34, 16]); }
+  for (let v = grid; v < gh; v += grid) { const y = Math.round(v * u) + 0.5; g.beginPath(); g.moveTo(0, y); g.lineTo(c.width, y); g.stroke(); tag(String(v), 2, y + 2); taken.push([2, y + 2, 34, 16]); }
+  g.font = "700 14px sans-serif";
+  /* 項目の番号の札：左上の外→右上の外→左上の内側→左下の外の順に、ほかの札と重ならない所へ */
+  const hit = (x, y, w, h) => taken.some(r => x < r[0] + r[2] && x + w > r[0] && y < r[1] + r[3] && y + h > r[1]);
+  meas.inks.forEach(q => {
+    const t = "n" + q.n, w = g.measureText(t).width + 8, h = 17;
+    const x0 = q.x * s, y0 = q.y * s, x1 = (q.x + q.w) * s, y1 = (q.y + q.h) * s;
+    const cand = [[x0, y0 - h - 1], [x1 - w, y0 - h - 1], [x0 + 2, y0 + 2], [x1 - w - 2, y0 + 2], [x0, y1 + 1], [x0 - w - 2, y0]];
+    let pos = null;
+    for (const [cx, cy] of cand) { const x = clamp(cx, 0, c.width - w), y = clamp(cy, 0, c.height - h); if (!hit(x, y, w, h)) { pos = [x, y]; break; } }
+    if (!pos) pos = [clamp(cand[0][0], 0, c.width - w), clamp(cand[0][1], 0, c.height - h)];
+    taken.push([pos[0], pos[1], w, h]);
+    g.fillStyle = "rgba(200,0,150,0.92)"; g.fillRect(pos[0], pos[1], w, h); g.fillStyle = "#fff"; g.fillText(t, pos[0] + 4, pos[1] + 1.5);
+  });
+  g.restore();
+  return { canvas: c, grid };
+}
+/* 見直しに渡す「あなたが書いた案」：返事の JSON（読めなければ、読み取った項目） */
+function mtReviewSource(prop) {
+  if (prop._raw && typeof prop._raw === "object") return prop._raw;
+  return { title: prop.title, concept: prop.concept, points: prop.points, areas: prop.areas || [], items: prop.items, notes: prop.notes };
+}
+/* 案 i を測って、見直しが要るか。要るなら {built, meas, reasons} */
+function mtReviewCheck(i) {
+  const ctx = MT.ctx, prop = MT.result.proposals[i];
+  if (prop.layout) return null;   /* 構図の型で置いた案は、アプリが枠に詰めているので対象外 */
+  const built = mtBuildProject(prop, ctx, MT.result, i);
+  const meas = mtMeasureBuilt(built);
+  const reasons = mtReviewReasons(meas.st, built.adj, ctx.dir === "v");
+  return { built, meas, reasons };
+}
+/* 見直しの頼み（指示文と画像）を作る */
+async function mtReviewRequest(i, chk) {
+  const ctx = MT.ctx, prop = MT.result.proposals[i];
+  const { canvas, grid } = await mtReviewCanvas(chk.built, chk.meas, ctx.gw);
+  const enc = piEncodeForSend(canvas, canvas.width, canvas.height, 4e6);
+  const prompt = mtReviewPrompt(ctx, mtReviewSource(prop), chk.meas.st, chk.built.adj, chk.meas.inks, grid, LANG === "en");
+  return { prompt, enc, canvas };
+}
+/* 見直しの返事を読み、元の案より悪くなければ差し替える。差し替えたら true */
+function mtReviewApply(i, text, chk) {
+  const ctx = MT.ctx, prop = MT.result.proposals[i];
+  const r = mtParse(text, ctx.gw, ctx.gh, mtImageSrcs(ctx), { noDraw: !ctx.draw });
+  if (r.error || !r.proposals.length) return false;
+  const rev = r.proposals[0];
+  /* 中身が大きく減った返事は使わない（書き写し忘れ） */
+  const solid = list => list.filter(it => !["rect", "ellipse", "line", "arrow"].includes(it.kind)).length;
+  if (solid(rev.items) < Math.ceil(solid(prop.items) * 0.8)) return false;
+  rev.title = rev.title && !/^案\d|^Plan \d/.test(rev.title) ? rev.title : prop.title;
+  rev.concept = rev.concept || prop.concept;
+  if (!rev.points.length) rev.points = prop.points;
+  if (!rev.notes.length) rev.notes = prop.notes;
+  if (!(rev.coverage || []).length) rev.coverage = prop.coverage;
+  try { const ex = piExtractJson(text); const root = ex && ex.data; const list = root && (Array.isArray(root.proposals) ? root.proposals : Array.isArray(root) ? root : [root]); if (list && list[0] && typeof list[0] === "object") rev._raw = list[0]; } catch (e) { /* 読めなければ項目から作る */ }
+  const before = chk || mtReviewCheck(i);
+  MT.result.proposals[i] = rev;
+  const after = mtReviewCheck(i);
+  const s0 = mtLayoutScore(before.meas.st, before.built.adj), s1 = after ? mtLayoutScore(after.meas.st, after.built.adj) : -1;
+  if (s1 < s0 - 0.03) { MT.result.proposals[i] = prop; return false; }
+  rev._reviewed = (prop._reviewed || 0) + 1;
+  return true;
+}
+/* 直接頼むとき：見直しが要る案だけ、並べて頼む。rounds 回まで（直ったら止める） */
+async function mtReviewAll(signal, onState) {
+  const ctx = MT.ctx, provider = ctx.provider;
+  if (!provider || !piGetKey(provider)) return 0;
+  let changed = 0;
+  const one = async i => {
+    for (let round = 0; round < 2; round++) {
+      const chk = mtReviewCheck(i);
+      if (!chk || !chk.reasons.length) return;
+      /* 2回目は、まだはっきり直す所が残っているときだけ（少しの空きだけなら、1回目の見直しで十分） */
+      if (round > 0 && !chk.reasons.some(r => r !== "empty") && !(chk.meas.st.empties.length && chk.meas.st.empties[0].frac >= 0.12)) return;
+      onState(i, round);
+      const req0 = await mtReviewRequest(i, chk);
+      const label = LANG === "en" ? "The board drawn from your plan (with coordinate lines and item numbers)" : "あなたの案を描いた黒板（座標の目盛りと項目の番号つき）";
+      const req = { key: piGetKey(provider), model: ctx.model, parts: [{ type: "text", text: label }, { type: "image", mime: req0.enc.mime, base64: req0.enc.base64 }], prompt: req0.prompt, json: true, tuned: true };
+      let r;
+      try { r = await svcRun(provider, req, null, signal); } catch (e) { if (e && e.code === "cancel") throw e; console.warn("review", e); return; }
+      if (!mtReviewApply(i, r.text, chk)) return;
+      changed++;
+    }
+  };
+  await Promise.all(MT.result.proposals.map((_, i) => one(i)));
+  return changed;
 }
 function mtBuildProject(prop, ctx, result, index) {
   const lesson = result.lesson || {};
@@ -42994,16 +43427,32 @@ function mtFinishBuilt(built, prop, ctx, result, plan) {
   });
   /* 先に黒板の中へ収めてから重なりを解く（後で収めると、下にはみ出したものが上のものに押し戻されて重なる）。
      構図の型で置いた案は、枠の中で詰め直してあるので動かさない（ベン図の円どうしのように、わざと重ねた枠がある） */
+  /* アプリの手直しの記録（配置の見直しで、サービスに「何を直されたか」を伝える） */
+  const adj = { shrink: 1, moved: [], raised: [], clash: 0 };
+  {
+    const k = p.board.width / ctx.gw;
+    prop.items.forEach(it => {
+      const o = byN.get(it.n);
+      if (!o || o.type !== "text" || !(it.size > 0)) return;
+      if (o.props.fontSize > it.size * k * 1.08) adj.raised.push({ n: it.n, size: o.props.fontSize });
+    });
+  }
   if (!prop.layout) {
     p.objects.forEach(o => { if (!o.parentId) coInside(o, p.board); });
     /* 算数の図の記号・目盛りは箱の外にも描かれるので、実際に描いて測った範囲で重なりを解く */
     const extMemo = new Map();
     const ext = o => { if (!extMemo.has(o)) extMemo.set(o, mtInkExt(o)); const e = extMemo.get(o); return e; };
+    const before = new Map(p.objects.map(o => [o, [o.x, o.y]]));
     mtUnoverlap(p.objects, p.board, { ext, keepLayout: true });
+    const tol = p.board.height * 0.01;
+    byN.forEach((o, n) => { const q = before.get(o); if (q && Math.hypot(o.x - q[0], o.y - q[1]) > tol) adj.moved.push(n); });
     /* 下や右へずらして黒板からはみ出したときは、押し戻して重ねる代わりに、全体を少し縮めて黒板に収める */
-    mtFitBoard(p.objects, p.board, ext);
+    adj.shrink = mtFitBoard(p.objects, p.board, ext);
     p.objects.forEach(o => { if (!o.parentId) coInside(o, p.board); });
+    adj.clash = mtCountClashes(p.objects, ext);
+    built.ext = ext;
   }
+  built.adj = adj;
   p.material = {
     title: prop.title, concept: prop.concept, provider: ctx.provider || "", model: ctx.model || "", at: nowISO(),
     aim: aim || "", period: lesson.period || "",
@@ -43011,7 +43460,7 @@ function mtFinishBuilt(built, prop, ctx, result, plan) {
     points: prop.points.map(x => ({ title: x.title, detail: x.detail })),
   };
   if (plan) Object.assign(p.material, { mode: "plan", brief: ctx.plan.text, estimate: result.estimate || null, coverage: (prop.coverage || []).map(c => ({ point: c.point, where: c.where, how: c.how })) });
-  return { project: p, images: built.images };
+  return { project: p, images: built.images, adj, byN, ext: built.ext || null };
 }
 /* prev があれば、その授業（同じ id）を作り直したものとして上書きする（構図を変える・一部を作り直す） */
 async function mtSaveOne(prop, ctx, result, i, prev) {
@@ -43031,8 +43480,106 @@ async function mtSaveOne(prop, ctx, result, i, prev) {
   if (!(await storePut(rec))) throw new Error(T("保存に失敗"));
   return { id: pr.id, title: pr.title, project: pr, images: v.images, prop, trashed: false };
 }
+async function mtRenderReviewing() {
+  const host = MT.host, provider = MT.ctx.provider;
+  host.textContent = "";
+  const title = el("div", { class: "pi-rtitle", text: T("組み立てた板書を確かめています…") });
+  const sub = el("div", { class: "pi-rsub", text: T("空いた所やはみ出しがあれば、描いた板書を見せて、配置を考え直してもらいます。") });
+  const meta = el("div", { class: "pi-rmeta" });
+  const skip = el("button", { class: "btn", type: "button", text: T("見直しをやめて、いまの配置で作る"), onclick: () => { if (MT && MT.ab) MT.ab.abort(); } });
+  host.appendChild(el("div", { class: "pi-reading" }, [el("div", { class: "co-spin" }), title, sub, meta, skip]));
+  /* 画面を描いてから測る（測る間は画面が止まるため） */
+  await piSleep(30);
+  if (!MT) return;
+  MT.busy = true;
+  MT.ab = new AbortController();
+  const t0 = Date.now();
+  const on = new Set();
+  MT.timer = setInterval(() => {
+    if (!MT || !on.size) return;
+    meta.textContent = T`${Math.round((Date.now() - t0) / 1000)}秒` + TSEP + (MT.result.proposals.length > 1 ? T`案${[...on].map(i => i + 1).join("・")}を見直しています` : T("配置を見直しています"));
+  }, 500);
+  let changed = 0;
+  try {
+    changed = await mtReviewAll(MT.ab.signal, (i, round) => {
+      on.add(i);
+      title.textContent = round ? T`${piProviderName(provider)}がもう一度、配置を見直しています` : T`${piProviderName(provider)}が、描いた板書を見て配置を見直しています`;
+      sub.textContent = T("1〜3分ほどかかります。やめると、いまの配置のまま作ります。");
+    });
+  } catch (e) {
+    if (!(e && e.code === "cancel")) console.warn(e);
+  }
+  if (!MT) return;
+  clearInterval(MT.timer); MT.timer = 0;
+  MT.busy = false; MT.ab = null;
+  if (changed) toast(T("配置を見直した板書にしました"));
+  return "ok";
+}
+/* 手作業で頼んだとき・もう一度見直してもらうとき：結果の画面から、見ている案の配置の見直しを頼む */
+async function mtReviewDialog(sel) {
+  const cur = MT.saved[sel], i = sel, ctx = MT.ctx;
+  const chk = mtReviewCheck(i);
+  if (!chk) return;
+  const req = await mtReviewRequest(i, chk);
+  const manual = MT.method === "manual" || !ctx.provider || !piGetKey(ctx.provider);
+  const apply = async text => {
+    if (!mtReviewApply(i, text, chk)) { toast(T("見直した配置を読み取れなかったか、前より分かりにくくなったため、元の配置のままにしました"), "warn"); return false; }
+    const out = await mtSaveOne(MT.result.proposals[i], ctx, MT.result, i, cur);
+    out.canvas = await coRenderProject(out.project, out.images, 1800);
+    MT.saved[i] = out;
+    toast(T("配置を見直した板書にしました"));
+    mtRenderResult();
+    return true;
+  };
+  const why = chk.reasons.length ? T("空いた所やはみ出しが見つかりました。") : T("大きな空きやはみ出しは見つかりませんでしたが、見直しを頼めます。");
+  if (!manual) {
+    if (!(await askConfirm(T("配置を見直してもらいますか"), escapeHtml(why + T("描いた板書の画像を見せて、配置を考え直してもらいます（1〜3分ほど）。")), T("見直してもらう")))) return;
+    MT.host.textContent = "";
+    MT.host.appendChild(el("div", { class: "pi-reading" }, [el("div", { class: "co-spin" }), el("div", { class: "pi-rtitle", text: T`${piProviderName(ctx.provider)}が、描いた板書を見て配置を見直しています` }), el("button", { class: "btn", type: "button", text: T("やめる"), onclick: () => { if (MT && MT.ab) MT.ab.abort(); } })]));
+    MT.busy = true; MT.ab = new AbortController();
+    try {
+      const label = LANG === "en" ? "The board drawn from your plan (with coordinate lines and item numbers)" : "あなたの案を描いた黒板（座標の目盛りと項目の番号つき）";
+      const r = await svcRun(ctx.provider, { key: piGetKey(ctx.provider), model: ctx.model, parts: [{ type: "text", text: label }, { type: "image", mime: req.enc.mime, base64: req.enc.base64 }], prompt: req.prompt, json: true, tuned: true }, null, MT.ab.signal);
+      if (!MT) return;
+      MT.busy = false; MT.ab = null;
+      if (!(await apply(r.text)) && MT) mtRenderResult();
+    } catch (e) {
+      if (!MT) return;
+      MT.busy = false; MT.ab = null;
+      if (!(e && e.code === "cancel")) toast(coErrText(e && e.code ? e : piError("network", 0)), "warn");
+      mtRenderResult();
+    }
+    return;
+  }
+  /* 手作業：指示文と画像を渡し、返事を貼ってもらう */
+  const ta = el("textarea", { class: "pi-paste", placeholder: T("ここに返事を貼り付けます（前後に説明が付いていてもかまいません）"), spellcheck: "false", "aria-label": T("サービスの返事") });
+  const url = req.canvas.toDataURL("image/png");
+  const body = el("div", { class: "mt-rvbody" }, [
+    el("p", { class: "pi-note", text: why + T("この板書の画像と指示文を、案を作ったのと同じサービスに送り、返事を下に貼り付けてください。") }),
+    el("img", { class: "mt-rvimg", src: url, alt: "" }),
+    el("div", { class: "co-row2" }, [
+      el("button", { class: "btn pi-go", type: "button", html: piIcon(PI_ICONS.copy, 16) + `<span>${escapeHtml(T("指示文をコピー"))}</span>`, onclick: async () => { const ok = await piCopyText(req.prompt); toast(ok ? T("指示文をコピーしました") : T("コピーできませんでした。下の指示文を選んでコピーしてください"), ok ? "ok" : "warn"); } }),
+      el("button", { class: "btn", type: "button", html: piIcon(PI_ICONS.copy, 16) + `<span>${escapeHtml(T("画像をコピー"))}</span>`, onclick: async () => { const ok = await piCopyImage({ dataURL: url, w: req.canvas.width, h: req.canvas.height }); toast(ok ? T("画像をコピーしました") : T("コピーできませんでした。［保存］をお使いください"), ok ? "ok" : "warn"); } }),
+      el("button", { class: "btn", type: "button", html: piIcon(PI_ICONS.save, 16) + `<span>${escapeHtml(T("保存"))}</span>`, onclick: () => req.canvas.toBlob(bl => downloadBlob(bl, (LANG === "en" ? "board_review" : "配置の見直し") + ".png"), "image/png") }),
+    ]),
+    el("details", { class: "pi-promptd" }, [el("summary", { text: T("指示文を見る") }), el("textarea", { class: "pi-prompt", readonly: "readonly", rows: "7", value: req.prompt, "aria-label": T("指示文") })]),
+    ta,
+  ]);
+  const api = modal({ title: T("配置の見直しを頼む"), width: 760, body, actions: [
+    { label: T("閉じる"), on: a => a.close() },
+    { label: T("この返事で配置を直す"), cls: "on", on: async a => { if (!ta.value.trim()) return; if (await apply(ta.value)) a.close(); } },
+  ] });
+  api.root.classList.add("mt-rvm");
+}
 async function mtRenderResult() {
   const host = MT.host;
+  /* 配置の見直し：組み立てた板書を画像にしてサービスに見せ、空き・はみ出しがあれば配置を考え直してもらう */
+  if (!MT.saved && !MT.reviewDone && MT.method !== "manual" && MT.opts.review !== false && MT.ctx.provider) {
+    MT.reviewDone = true;
+    const ok = await mtRenderReviewing();
+    if (!MT) return;
+    if (ok === "failed") return;
+  }
   if (!MT.saved) {
     host.textContent = "";
     host.appendChild(el("div", { class: "pi-reading" }, [el("div", { class: "co-spin" }), el("div", { class: "pi-rtitle", text: T("板書に組み立てて、授業ライブラリに保存しています…") })]));
@@ -43113,7 +43660,9 @@ async function mtRenderResult() {
   ]));
   if (!cur.trashed) {
     side.appendChild(el("div", { class: "pi-note small", text: T("教材の図は切り抜いた画像です。図を選んで［トリミング］で範囲を直せます。書く順番は［アニメーション］の表示順に入っています。") }));
+    if (cur.prop._reviewed) side.appendChild(el("div", { class: "pi-note small", text: T("描いた板書を見てもらい、配置を見直した案です。") }));
     side.appendChild(el("button", { class: "btn pi-go wide", type: "button", text: T("この板書を開いて編集する"), onclick: async () => { const id = cur.id; MT.api.close(); await loadRecord(id); } }));
+    if (!cur.prop.layout) side.appendChild(el("button", { class: "btn wide mt-rvbtn", type: "button", text: T("配置を見直してもらう"), title: T("描いた板書の画像を見せて、空いた所やはみ出しを直すよう、配置を考え直してもらいます"), onclick: () => mtReviewDialog(sel) }));
     side.appendChild(el("div", { class: "co-row2" }, [
       el("button", { class: "btn", type: "button", html: coSvg("coLib", 16) + `<span>${escapeHtml(T("授業ライブラリ"))}</span>`, onclick: () => { MT.api.close(); libraryDialog({ view: "all" }); } }),
       el("button", { class: "btn", type: "button", html: piIcon(PI_ICONS.trash, 16) + `<span>${escapeHtml(T("ゴミ箱へ"))}</span>`, onclick: async () => {
@@ -43916,6 +44465,7 @@ function mtPlanRenderSide() {
     mtToggle(T("添付した図を板書に取り入れる"), T("役立つ図だけを選んで、合う場所に貼ります。切りとる範囲も自動で決めます。"), o.figures, v => { o.figures = v; mtSaveSettings({ figures: v }); }),
     mtToggle(T("アプリの図で描き直す"), T("線分図・数直線・図形・グラフ・展開図・理科や社会の図など、挿入の一覧にある図を、あとで直せるアプリの図として描きます。オフのときは描かず、添付した画像から図を切り抜いて貼ります（表は文字で書きます）。"), o.draw, v => { o.draw = v; mtSaveSettings({ drawFigs: v }); }),
     mtToggle(T("発問などを教師用メモに入れる"), T("構想の発問や活動に、予想される反応・支援・評価を補ってメモにします。切っても、板書に書かない構想はメモに入ります。"), o.notes, v => { o.notes = v; mtSaveSettings({ notes: v }); }),
+    ...(MT.method !== "manual" ? [mtToggle(T("組み立てた板書を見せて配置を見直してもらう"), T("できた板書に空いた所やはみ出しがあれば、描いた板書の画像を見せて、配置を考え直してもらいます。1〜3分ほど長くかかります。"), o.review, v => { o.review = v; mtSaveSettings({ reviewLayout: v }); })] : []),
     el("div", { class: "co-field" }, [el("label", { class: "pi-lbl", text: T("そのほかの希望（任意）") }), wish]),
     el("div", { class: "pi-eyebrow co-gap", text: T("使うサービス") }),
     mtMethodCards(),
