@@ -829,6 +829,38 @@ header .docname{font-size:12.5px;color:var(--tx);max-width:40vw;text-align:cente
 .rbg.compact .rbb.lab:not(.chk) .t{display:none}
 .rbg.compact .rbb.lab:not(.chk){padding:0 4px}
 .rbg.compact .rbcol>.rbb.lab{width:30px;justify-content:center}
+/* 狭い画面：どの幅でもボタンに手が届くように（rbFitTabs / rbFitBody）。
+   タブ＝詰める→案内文を消す→［»］へ　ボタン＝細く→文字なし→グループを畳む→［その他］へ */
+.rbtabs.tight{padding:0 4px}
+.rbtabs.tight .rbtab{padding:0 8px}
+.rbtabs.tight .rbtab.ctx:first-of-type,.rbtabs.tight .rbtab:not(.ctx)+.rbtab.ctx{margin-left:7px}
+.rbtabs.nohint .rbctx{display:none}
+.rbtab.rbhide,.rbtab.rbtmore[hidden]{display:none}
+.rbtab.rbtmore{display:inline-flex;align-items:center;justify-content:center;padding:0 9px;color:var(--tx2)}
+.rbtab.rbtmore.rbopen{background:var(--rbOn);color:var(--tx)}
+.rbbody>.rbg.rbhide,.rbbody>.rbg.rbmoreg[hidden]{display:none}
+.rbg.rbmoreg{margin-left:auto}
+.rbmoreb>svg:first-child{color:var(--tx2)}
+.rbpop.rbmorebox{padding:6px 8px;max-width:calc(100vw - 12px)}
+.rbmorepop{display:flex;flex-direction:column;gap:6px}
+.rbmoresec+.rbmoresec{border-top:1px solid var(--line);padding-top:6px}
+.rbmorehd{font-size:11.5px;color:var(--tx3);padding:0 2px 4px}
+.rbmoresec>.rbgc{display:flex;align-items:flex-start;gap:2px;flex-wrap:wrap}
+.rbpop{max-width:calc(100vw - 12px)}
+/* 題名の帯とステータスバーが画面全体を押し広げない（押し広げるとリボンごと右が切れる）。
+   狭くなったら Office と同じく、題名→言語の文字→ズームのつまみ→保存時刻 の順に引っこめる */
+#app>header,#app>footer{min-width:0;overflow:hidden}
+@media (max-width:760px){
+  #app>header .brand{display:none}
+  #hdright .langbtn span{display:none}
+  #zSlider{width:72px}
+  footer .st:has(#stTime){display:none}
+}
+@media (max-width:600px){
+  #zSlider{display:none}
+  #stSave{display:none}
+  #qat .qsep{margin:0 2px}
+}
 /* 図形の一覧（Word と同じ並び） */
 .rbpop.shpop{padding:0;width:min(420px,calc(100vw - 12px));max-height:min(78vh,620px)}
 .shcat{padding:0 0 6px}
@@ -1142,6 +1174,8 @@ header .qbtn.langbtn.rbopen{background:var(--rbOn);color:var(--tx)}
 .nqchip .nqn{min-width:17px;height:17px;padding:0 5px;margin-right:-4px;border-radius:9px;background:var(--brass);color:var(--onBrass);font-size:10.5px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box}
 .nqmenu .rbmi .lb{max-width:300px;overflow:hidden;text-overflow:ellipsis}
 .nqsw{display:block;width:12px;height:12px;border-radius:3px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.18)}
+/* 指で押す画面（タブレット・タッチ対応のノートパソコン）では少し大きく */
+@media (pointer:coarse){ .nqchip{height:34px;border-radius:17px;padding:0 12px 0 10px;font-size:13px} }
 .vplayer{position:absolute;pointer-events:auto;color:#fff;-webkit-user-select:none;user-select:none;touch-action:none}
 .vplayer.anim{transition:left .24s cubic-bezier(.2,.8,.2,1),top .24s cubic-bezier(.2,.8,.2,1),width .24s cubic-bezier(.2,.8,.2,1),height .24s cubic-bezier(.2,.8,.2,1),transform .24s cubic-bezier(.2,.8,.2,1)}
 .vplayer.ismax{z-index:1}
@@ -3362,6 +3396,7 @@ const I18N_EN = {
   "処理はこのパソコンの中だけで行われます。［教材から板書を作る］・［構想から板書を作る］・［板書から プリントを作る］・［写真から取り込む］・［板書の改善案］・［授業の相談］でサービスを選んで送ったときだけ、資料・写真・板書の内容を送ります。": "Processing happens on this computer alone. Materials, photos or board contents are sent only when you choose a service and send in Create a Board from Teaching Materials, Create a Board from Your Lesson Plan, Worksheet from board, Import from Photo, Board Plans and Lesson Advice.",
   "権利表示・出典": "Credits and sources",
   "プライバシーと免責": "Privacy and disclaimer",
+  "作った板書・プリント・教師用メモ・履歴・設定・資料箱の画像は、このパソコンのブラウザーの中だけに保存されます。": "The boards, worksheets, teacher notes, history, settings and material-box images you create are stored only in this computer's browser.",
   "［OneDrive で共有］を使うと、授業ライブラリをまとめたファイルを、選んだフォルダーへ［保存］のときだけ書き出します。ソフトが OneDrive と直接通信することはなく、同期は Windows の OneDrive アプリが行います。": "With Share via OneDrive, a file containing your Lesson Library is written to the folder you chose, only when you save. The software never talks to OneDrive directly; the Windows OneDrive app does the syncing.",
   "このソフトの本体": "The app itself",
   "板書計画Studio（開発：先生のための道具箱）": "Bansho Plan Studio (developed by Teacher's Toolbox)",
@@ -4660,6 +4695,11 @@ const I18N_EN = {
   "文字を編集中 ― なぞった文字に書式が付きます（Esc で終了）": "Editing text — formatting applies to the selected characters (Esc to finish)",
   "リボンを表示する": "Show the Ribbon",
   "リボンを折りたたむ": "Collapse the Ribbon",
+  "ほかのタブ": "More tabs",
+  "画面の幅に入りきらなかったタブを、ここから開けます。": "Open the tabs that do not fit in the window width.",
+  "選んだものの専用タブ": "Contextual tab",
+  "入りきらないボタン": "More commands",
+  "画面の幅に入りきらなかったグループのボタンを、ここにまとめています。": "The groups that do not fit in the window width are gathered here.",
   "あア亜Aa": "AaBbCc",
   "太字 斜体": "Bold Italic",
   "（下線なし）": "(none)",
@@ -5838,7 +5878,7 @@ async function setLang(k) {
 const APP = {
   name: T("板書計画Studio"),
   kana: T("ばんしょけいかくスタジオ"),
-  version: "1.34.1",
+  version: "1.34.2",
   vendor: T("先生のための道具箱"),
   copyright: T("© 2026 先生のための道具箱"),
 };
@@ -25163,11 +25203,13 @@ function rbGroup(label, content, launcher, opt = {}) {
   g.appendChild(gc);
   /* 幅が足りないときは、Word と同じくグループを1つのボタンにたたむ（押すと中身が下に出る） */
   const icon = opt.icon || (gc.querySelector(".rbb.big svg") ? gc.querySelector(".rbb.big svg").outerHTML : ri("paste", 32));
+  g._gc = gc;
+  g._restoreGc = () => { if (gc.parentNode !== g) g.insertBefore(gc, g.firstChild); };
   const cb = rbBtn({ iconHtml: icon, label, big: true, drop: true, title: label, cls: "rbgbtn", run: b => {
     const box = el("div", { class: "rbgpop" });
     box.appendChild(gc);
     const pop = rbPop(b, box);
-    pop._restore = () => { g.insertBefore(gc, g.firstChild); };
+    pop._restore = g._restoreGc;
   } });
   g.appendChild(cb);
   const foot = el("div", { class: "rbgl" }, [el("span", { text: label })]);
@@ -25176,6 +25218,27 @@ function rbGroup(label, content, launcher, opt = {}) {
     foot.appendChild(lb);
   }
   g.appendChild(foot);
+  return g;
+}
+/* 最後の受け皿：どう畳んでも入らないグループは、右端の［その他］にまとめる（Office on the web の「…」と同じ）。
+   押すと、入らなかったグループの中身をそのまま縦に並べて出す（ボタンを1つも失わない） */
+const RB_DOTS = '<svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true"><circle cx="8" cy="16" r="2.2" fill="currentColor"/><circle cx="16" cy="16" r="2.2" fill="currentColor"/><circle cx="24" cy="16" r="2.2" fill="currentColor"/></svg>';
+function rbMoreGroup() {
+  const g = el("div", { class: "rbg rbmoreg", hidden: "" });
+  const b = rbBtn({ iconHtml: RB_DOTS, label: T("その他"), big: true, drop: true, title: T("入りきらないボタン"), desc: T("画面の幅に入りきらなかったグループのボタンを、ここにまとめています。"), cls: "rbmoreb", run: btn => {
+    const body = g.parentNode, hidden = body ? [...body.querySelectorAll(":scope > .rbg.rbhide")] : [];
+    if (!hidden.length) return;
+    const box = el("div", { class: "rbmorepop" });
+    hidden.forEach(h => {
+      const sec = el("div", { class: "rbmoresec" }, [el("div", { class: "rbmorehd", text: h.getAttribute("aria-label") || "" })]);
+      sec.appendChild(h._gc);
+      box.appendChild(sec);
+    });
+    const pop = rbPop(btn, box, { cls: "rbmorebox" });
+    pop._restore = () => hidden.forEach(h => h._restoreGc());
+  } });
+  g.appendChild(el("div", { class: "rbgc" }, [b]));
+  g.appendChild(el("div", { class: "rbgl" }, [el("span", { text: " " })]));
   return g;
 }
 const rbRow = (...k) => el("div", { class: "rbrow" }, k);
@@ -26440,7 +26503,7 @@ function buildRibbon() {
   host.classList.toggle("min", RB.min);
   const tabs = el("div", { class: "rbtabs", role: "tablist" });
   tabs0.forEach(([k, n, ctx]) => {
-    const t = el("button", { class: "rbtab" + (k === RB.tab ? " on" : "") + (k === "file" ? " file" : "") + (ctx ? " ctx" : ""), role: "tab", "aria-selected": k === RB.tab ? "true" : "false", text: n, type: "button" });
+    const t = el("button", { class: "rbtab" + (k === RB.tab ? " on" : "") + (k === "file" ? " file" : "") + (ctx ? " ctx" : ""), role: "tab", "aria-selected": k === RB.tab ? "true" : "false", text: n, type: "button", "data-k": k });
     t.addEventListener("click", () => {
       if (k === "file") return openBackstage();
       if (RB.min) { RB.min = false; saveRbMin(); }
@@ -26449,6 +26512,16 @@ function buildRibbon() {
     t.addEventListener("dblclick", () => { if (k === "file") return; RB.min = !RB.min; saveRbMin(); buildRibbon(); layoutAfterRibbon(); });
     tabs.appendChild(t);
   });
+  /* 幅に入りきらないタブは［»］にまとめる（rbFitTabs が出し入れする） */
+  const moreT = el("button", { class: "rbtab rbtmore", type: "button", hidden: "", "aria-haspopup": "menu",
+    html: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="m4 4 4 4-4 4M9 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>' });
+  rbTip(moreT, T("ほかのタブ"), "", T("画面の幅に入りきらなかったタブを、ここから開けます。"));
+  moreT.addEventListener("mousedown", e => e.preventDefault());
+  moreT.addEventListener("click", () => {
+    const hid = [...tabs.querySelectorAll(".rbtab.rbhide")];
+    rbMenuAt(moreT, hid.map(t => ({ label: t.textContent, sub: t.classList.contains("ctx") ? T("選んだものの専用タブ") : "", run: () => t.click() })));
+  });
+  tabs.appendChild(moreT);
   tabs.appendChild(el("div", { class: "rbsp" }));
   const ctxLabel = el("div", { class: "rbctx" });
   rbReg(ctxLabel, c => {
@@ -26469,27 +26542,64 @@ function buildRibbon() {
   const make = { proj: rbProj, layers: rbLayers, anim: rbAnim, insert: rbInsert, draw: rbDraw, design: rbDesign, lesson: rbLesson, view: rbView, help: rbHelp, shapefmt: rbShapeFmt, objset: rbObjSettings, table: rbTableLayout, picture: rbPicture, polyfig: gfRibbon }[RB.tab] || rbHome;
   const groups = make().filter(Boolean);
   groups.forEach((g, i) => { if (g.dataset.prio === undefined) g.dataset.prio = 50 + groups.length - i; body.appendChild(g); });
+  body.appendChild(rbMoreGroup());
   host.appendChild(body);
   RB.built = rbSignature();
   rbFit();
   ribbonRefresh();
 }
-/* 幅に合わせて、ギャラリーを細くし、それでも入らなければ優先度の低いグループからたたむ（Office と同じ） */
+/* 幅に合わせて、ギャラリーを細くし、それでも入らなければ優先度の低いグループからたたむ（Office と同じ）。
+   タブの列も同じく、詰めて、それでも入らなければ［»］にまとめる。どの幅でも、すべてのボタンに手が届く */
 function rbFit() {
+  rbFitTabs();
+  rbFitBody();
+}
+function rbFitBody() {
   const body = $("#ribbon .rbbody");
   if (!body || !body.clientWidth) return;
-  const groups = [...body.children];
-  groups.forEach(g => g.classList.remove("col"));
+  /* 開いている一覧が中身を借りていたら、先に返してから測る */
+  if ([...body.children].some(g => g._gc && g._gc.parentNode !== g)) rbClosePop();
+  const more = body.querySelector(":scope > .rbmoreg");
+  const groups = [...body.children].filter(g => g !== more);
+  groups.forEach(g => g.classList.remove("col", "compact", "rbhide"));
+  if (more) more.hidden = true;
   const narrow = [...body.querySelectorAll(".rbgall, .rbshapes, .rbbgtiles")];
   narrow.forEach(n => n.classList.remove("narrow"));
-  const over = () => body.scrollWidth > body.clientWidth + 1;
-  groups.forEach(g => g.classList.remove("compact"));
+  const over = () => body.scrollWidth > body.clientWidth;
   if (!over()) return;
   /* 1. ギャラリーを細くする → 2. 小さいボタンの文字を消してアイコンだけにする → 3. グループを1つのボタンにたたむ（Word と同じ順） */
   for (const n of narrow) { n.classList.add("narrow"); if (!over()) return; }
   const order = groups.slice().sort((a, b) => Number(a.dataset.prio) - Number(b.dataset.prio));
   for (const g of order) { if (!g.querySelector(".rbb.lab:not(.chk)")) continue; g.classList.add("compact"); if (!over()) return; }
   for (const g of order) { g.classList.add("col"); if (!over()) return; }
+  /* 4. それでも入らなければ、右端のグループから［その他］へ移す（並び順は崩さない） */
+  if (!more) return;
+  more.hidden = false;
+  for (let i = groups.length - 1; i >= 0 && over(); i--) groups[i].classList.add("rbhide");
+}
+function rbFitTabs() {
+  const bar = $("#ribbon .rbtabs");
+  if (!bar || !bar.clientWidth) return;
+  const tabs = [...bar.querySelectorAll(".rbtab[data-k]")], more = bar.querySelector(".rbtmore");
+  bar.classList.remove("tight", "nohint");
+  tabs.forEach(t => t.classList.remove("rbhide"));
+  if (more) more.hidden = true;
+  const over = () => bar.scrollWidth > bar.clientWidth;
+  if (!over()) return;
+  /* 1. タブの間隔を詰める → 2. 右の案内文を消す → 3. 右端のタブから［»］へ移す */
+  bar.classList.add("tight");
+  if (!over()) return;
+  bar.classList.add("nohint");
+  if (!over() || !more) return;
+  more.hidden = false;
+  /* 移す順：ふつうのタブを右から → 選んだものの専用タブ → ホーム → ファイル。開いているタブは移さない */
+  const isCtx = t => t.classList.contains("ctx"), last = ["home", "file"];
+  const order = [
+    ...tabs.filter(t => !isCtx(t) && !last.includes(t.dataset.k)).reverse(),
+    ...tabs.filter(isCtx).reverse(),
+    ...last.map(k => tabs.find(t => t.dataset.k === k)).filter(Boolean),
+  ];
+  for (const t of order) { if (!over()) break; if (t.dataset.k !== RB.tab) t.classList.add("rbhide"); }
 }
 function saveRbMin() { try { localStorage.setItem("kkp.ribbonMin", RB.min ? "1" : "0"); } catch (e) { /* 保存できない環境 */ } }
 function layoutAfterRibbon() { resizeCanvas(); layoutChrome(); }
@@ -53199,8 +53309,11 @@ const PRIVACY_TEXT = [
     T("ソフトが通信するのは、［教材から板書を作る］・［構想から板書を作る］・［板書から プリントを作る］・［写真から取り込む］・［板書の改善案］・［授業の相談］（それぞれの［言葉で頼んで作り直す］を含む）で Gemini か Claude を選び、送る操作や接続の確認を押したときだけです。入れた資料・写真・板書の画像と文字・教師用メモ・授業の情報と指示文を、ご自身のキーを使って選んだサービスへ直接送ります。発行者には何も届きません（更新の確認もしません）。手作業で外部のサービスを使う方法では、ソフトは通信しません。"),
   ]],
   [T("保存される場所"), [
-    T("作った板書・プリント・教師用メモ・履歴・設定・資料箱の画像は、このパソコンの中だけに保存されます。保存先は［設定］→［保存場所］で選び直せます。"),
-    T("［OneDrive で共有］を使うと、授業ライブラリをまとめたファイルを、選んだフォルダーへ［保存］のときだけ書き出します。ソフトが OneDrive と直接通信することはなく、同期は Windows の OneDrive アプリが行います。"),
+    /* 保存場所の選び直しと OneDrive 共有は Windows 版（ストア版・ポータブル版）だけ。ブラウザーで開いた web 版には出さない */
+    ...(isHostApp() ? [
+      T("作った板書・プリント・教師用メモ・履歴・設定・資料箱の画像は、このパソコンの中だけに保存されます。保存先は［設定］→［保存場所］で選び直せます。"),
+      T("［OneDrive で共有］を使うと、授業ライブラリをまとめたファイルを、選んだフォルダーへ［保存］のときだけ書き出します。ソフトが OneDrive と直接通信することはなく、同期は Windows の OneDrive アプリが行います。"),
+    ] : [T("作った板書・プリント・教師用メモ・履歴・設定・資料箱の画像は、このパソコンのブラウザーの中だけに保存されます。")]),
     T("保存したデータは［設定］→［保存データをすべて削除］でいつでも完全に消せます。"),
   ]],
   [T("個人情報の取り扱いのお願い"), [
