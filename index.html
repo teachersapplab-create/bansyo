@@ -2569,6 +2569,8 @@ const I18N_EN = {
   "<b>長さ {0}</b><span class=\"sub\">{1}</span>": "<b>Length {0}</b><span class=\"sub\">{1}</span>",
   "<b>よこ {0}　たて {1}</b><span class=\"sub\">移動中</span>": "<b>W {0}&nbsp;&nbsp;H {1}</b><span class=\"sub\">Moving</span>",
   "<b>{0} × {1}</b><span class=\"sub\">大きさを変更中</span>": "<b>{0} × {1}</b><span class=\"sub\">Resizing</span>",
+  "<b>文字 {0}</b><span class=\"sub\">文字の大きさを変更中</span>": "<b>Text {0}</b><span class=\"sub\">Resizing text</span>",
+  "<b>{0} × {1}</b><span class=\"sub\">枠だけを変更中（四隅で文字の大きさ）</span>": "<b>{0} × {1}</b><span class=\"sub\">Resizing the box only (drag a corner to resize text)</span>",
   "<b>{0}°</b><span class=\"sub\">回転中</span>": "<b>{0}°</b><span class=\"sub\">Rotating</span>",
   "<b>{0}</b><span class=\"sub\">調整中</span>": "<b>{0}</b><span class=\"sub\">Adjusting</span>",
   "<span class=\"sub\">クリックやドラッグで消せます</span>": "<span class=\"sub\">Click or drag to erase</span>",
@@ -5878,7 +5880,7 @@ async function setLang(k) {
 const APP = {
   name: T("板書計画Studio"),
   kana: T("ばんしょけいかくスタジオ"),
-  version: "1.34.2",
+  version: "1.34.3",
   vendor: T("先生のための道具箱"),
   copyright: T("© 2026 先生のための道具箱"),
 };
@@ -20730,8 +20732,23 @@ function scaleGroup(list, list0, b0, handle, pWorld, keepAspect) {
     o.height = Math.max(MIN_SIZE, o0.height * ky);
     o.x = A.x + (o0.x - A.x) * kx;
     o.y = A.y + (o0.y - A.y) * ky;
-    if (o.type === "text" && o0.props.fontSize) o.props.fontSize = Math.max(6, o0.props.fontSize * ((kx + ky) / 2));
+    if (o.type === "text" || o.type === "formula") scaleTextProps(o, o0, (kx + ky) / 2);
   });
+}
+/* 文字の大きさを元(o0)の k 倍にする。部分的に大きさを変えた文字(spans の z)・字間・地の余白もそろえて変える */
+function scaleTextProps(o, o0, k) {
+  const p = o.props, p0 = o0.props;
+  if (!p || !p0) return;
+  const fs0 = p0.fontSize || 40;
+  const fs = Math.max(6, Math.round(fs0 * k * 10) / 10);
+  const r = fs / fs0;
+  p.fontSize = fs;
+  if (o.type !== "text") return;
+  if (Array.isArray(p0.spans) && Array.isArray(p.spans) && p.spans.length === p0.spans.length) {
+    p.spans.forEach((sp, i) => { const z0 = p0.spans[i] && p0.spans[i].z; if (z0) sp.z = Math.max(4, Math.round(z0 * r * 10) / 10); });
+  }
+  if (typeof p0.letterSpacing === "number" && p0.letterSpacing) p.letterSpacing = Math.round(p0.letterSpacing * r * 10) / 10;
+  if (typeof p0.bgPad === "number" && p0.bgPad) p.bgPad = Math.round(p0.bgPad * r * 10) / 10;
 }
 
 /* ---------- ポインター操作 ---------- */
@@ -21084,9 +21101,10 @@ function onMove(e) {
       const corner = ["nw", "ne", "se", "sw"].includes(d.handle);
       const keep = corner ? !e.shiftKey : false;
       resizeByHandle(d.o, d.o0, d.handle, pp, keep);
-      if (d.o.type === "text" && d.o.props.autoFit && corner) {
-        const k = d.o.height / Math.max(1, d.o0.height);
-        d.o.props.fontSize = Math.max(6, (d.o0.props.fontSize || 40) * k);
+      /* 四隅で引っ張ったら、どの文字も（入力した文字も、自動で置いた文字も）大きさを変える */
+      if (corner && (d.o.type === "text" || d.o.type === "formula")) {
+        const k = Math.sqrt((d.o.width / Math.max(1, d.o0.width)) * (d.o.height / Math.max(1, d.o0.height)));
+        scaleTextProps(d.o, d.o0, k);
       }
       render(); refreshPropQuick(); break;
     }
@@ -21278,6 +21296,11 @@ function dragTipHTML() {
     const o = selObjects()[0];
     if (!o) return null;
     const b = d.type === "gscale" ? selBBox(selObjects()) : { w: o.width, h: o.height };
+    if (d.type === "resize" && (o.type === "text" || o.type === "formula") && o.props.fontSize) {
+      const corner = ["nw", "ne", "se", "sw"].includes(d.handle);
+      if (corner) return T`<b>文字 ${num(o.props.fontSize)}</b><span class="sub">文字の大きさを変更中</span>`;
+      if (o.type === "text") return T`<b>${num(b.w)} × ${num(b.h)}</b><span class="sub">枠だけを変更中（四隅で文字の大きさ）</span>`;
+    }
     return T`<b>${num(b.w)} × ${num(b.h)}</b><span class="sub">大きさを変更中</span>`;
   }
   if (d.type === "rotate") { const o = d.o; return T`<b>${Math.round(o.rotation)}°</b><span class="sub">回転中</span>`; }
