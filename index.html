@@ -5927,7 +5927,7 @@ async function setLang(k) {
 const APP = {
   name: T("板書計画Studio"),
   kana: T("ばんしょけいかくスタジオ"),
-  version: "1.39.0",
+  version: "1.39.1",
   vendor: T("先生のための道具箱"),
   copyright: T("© 2026 先生のための道具箱"),
 };
@@ -64647,9 +64647,10 @@ if (typeof I18N_EN === "object") Object.assign(I18N_EN, {
    ・ペンで黒板の何もない所を軽く押す（▼の［ペンで押したら手書き入力］がオンのとき。既定はオン）
    ・右クリックの［ここに手書きで入力］
    ・文字を打っている最中に［手書き入力］を押すと、カーソルの所へ入れる
-   枠：横書き／縦書き（縦書きはマス目に1字ずつ／自由）、日本語／英語、書く前に色と大きさを選べる（このパソコンに記憶）。
-     書き終えて少し待つと読み取り、字ごとの候補と、全体の候補を出す。［入れる］（Enter）で板書へ。
-     ［続けて書く］がオンなら、入れたあとも枠は開いたままで、次は下の行（縦書きは左の列）へ入る。
+   枠：横書きは黒板の下に横長、縦書きは右（左にも）に縦長。どちらもマス目に1字ずつ（［自由］で1行の帯）。
+     日本語／英語、書く前に色と大きさを選べる（このパソコンに記憶）。
+     書き終えて少し待つと読み取り、字ごとの候補と、全体の候補を出す。［確定］（Enter）で板書へ入れ、枠は開いたまま
+     書いた線だけ消える。次の［確定］は同じ文字の続きに足す（長い文も書ける）。［閉じる］（Esc）で終える。
    読み取りのしくみ（すべてこの端末の中で行い、どこへも送らない）：
    ・文字認識のモデルは PP-OCRv5（Apache License 2.0）、実行は ONNX Runtime Web（MIT License）。
      モデルと実行部品は本体の横の hwr/ フォルダーに置き、初めて使うときに読み込む（本体の HTML には含めない）。
@@ -64693,6 +64694,14 @@ const HW_I18N_EN = {
   "手書きで入れた文字": "Handwritten text",
   "読み取った字がありません": "Nothing recognized yet",
   "枠を動かす": "Move the pad",
+  "確定": "Enter", "改行": "New line",
+  "板書に入れます。枠は開いたままで、続けて書けます": "Adds the text to the board. The pad stays open so you can keep writing",
+  "次の確定を、新しい行（縦書きは次の列）から入れます": "Starts the next entry on a new line (a new column when vertical)",
+  "書いた線を消す": "Clear what you wrote",
+  "続けて書けます。［確定］で、さっき入れた文字の続きに入ります": "Keep writing. Enter adds it right after the text you just added",
+  "枠を左へ": "Move pad to the left", "枠を右へ": "Move pad to the right", "枠を上へ": "Move pad to the top", "枠を下へ": "Move pad to the bottom",
+  "縦書きの枠を出す所": "Vertical pad position", "横書きの枠を出す所": "Horizontal pad position",
+  "画面の右": "Right side", "画面の左": "Left side", "画面の下": "Bottom", "画面の上": "Top",
   "画面・描画処理・教材の図はすべて独自に作成したものです。外部のプログラム部品（ライブラリ）は、下の「手書き入力」で使うものだけです。":
     "All screens, drawing code and teaching figures were made in-house. The only outside software components are the ones used for Handwriting, listed below.",
   "手書き入力で使っている部品": "Components used for Handwriting",
@@ -65185,7 +65194,7 @@ function hwDecode(outs, lang, nchars) {
   for (const c of scored) { const k = c.text.trim(); if (!k || seen.has(k)) continue; seen.add(k); uniq.push(Object.assign(c, { text: k, a: c.a.slice(c.a.findIndex(j => HW.cls[j] !== " "), c.a.length - [...c.a].reverse().findIndex(j => HW.cls[j] !== " ")) })); }
   /* マス目に書いたときは字の数が分かっているので、その数の候補を先にする */
   if (nchars > 0) {
-    const fit = uniq.filter(c => [...c.text].length === nchars);
+    const fit = uniq.filter(c => [...c.text.replace(/ /g, "")].length === nchars);   /* 英語のあけたマス（空白）は数えない */
     if (fit.length) uniq = fit.concat(uniq.filter(c => !fit.includes(c)));
   }
   const best = uniq[0] || { a: [], text: "" };
@@ -65241,15 +65250,25 @@ async function hwRecognize(strokes, opt) {
 
 /* =========================================================================
    画面：手書きの枠
+   ・横書きは黒板の下に横いっぱいの帯（▲▼で上にも）、縦書きは黒板の右に縦いっぱいの帯（◀▶で左にも。
+     ▼のメニューで既定の側を選べる）。入れる所が枠に隠れるときは、その時だけ反対側に出す。
+   ・どちらも原稿用紙のように1マスに1字（［自由］にすると1行ぶんの帯）。マスは読み取りの確かさを保てる
+     大きさ（ペン・マウス 84px／指 96px 以上）を下限にして、入りきるだけ列・行を増やす。
+     ※ 読ませるときは高さ 48px に縮めるので、マスを大きくしても読みは落ちない。小さすぎると字が窮屈になり
+       画が重なって読みが落ちる。
+   ・［確定］（Enter）で板書へ入れる。枠は開いたままで、書いた線だけ消える。次の［確定］は、さっき入れた
+     文字の続きに足す（［改行］を押してからなら次の行・列から）。［閉じる］（Esc）で終える。
    ========================================================================= */
 const HW_KEY = "kkp.handwrite";
 /* 画面に出す名前は日本語なら「小」など、英語では S/M/L/XL（アプリ既存の「中」＝Middle などと分ける） */
 const hwSizeLabel = n => { const k = "文字の大きさ（" + n + "）", v = T(k); return v === k ? n : v; };
 const HW_SIZES = [["小", 40, 10.5], ["中", 56, 14], ["大", 80, 20], ["特大", 120, 28]];   /* 名前・黒板の大きさ・プリントのポイント */
+const HW_CELL = { fine: 84, coarse: 96, max: 124 };   /* マスの1辺（px）：下限（ペン・マウス／指）と上限 */
+const HW_SIDE_W = 232;                                /* 縦書きの枠の、操作の列の幅 */
 const HWS = (() => {
   let s = {};
   try { s = JSON.parse(localStorage.getItem(HW_KEY) || "{}") || {}; } catch (e) { /* 読めないときは既定 */ }
-  return Object.assign({ dir: null, vmode: "cell", lang: "ja", color: null, size: 1, cont: true, penTap: true }, s);
+  return Object.assign({ dir: null, vmode: "cell", lang: "ja", color: null, size: 1, penTap: true, vside: "right", hside: "bottom" }, s);
 })();
 function hwSave() { try { localStorage.setItem(HW_KEY, JSON.stringify(HWS)); } catch (e) { /* 保存できない環境 */ } }
 S.hwMode = false;      /* ［手書き入力］が押されている */
@@ -65291,13 +65310,15 @@ function hwOpen(opt) {
   hwClose(true);
   const editing = opt.caret && S.editing ? objById(S.editing) : null;
   const at = opt.at || null;
+  const dir = editing ? (editing.props.vertical ? "v" : "h") : (HWS.dir || S.textDir || "h");
   HWP = {
     at, caret: !!editing, editId: editing ? editing.id : null,
     light: editing ? isLightColor(surfaceColorFor(editing)) : hwSurfaceLight(at),
-    dir: editing ? (editing.props.vertical ? "v" : "h") : (HWS.dir || S.textDir || "h"),
-    strokes: [], cur: null, timer: 0, seq: 0, res: null, penSeen: false, placed: null,
+    dir, side: dir === "v" ? (HWS.vside === "left" ? "left" : "right") : (HWS.hside === "top" ? "top" : "bottom"),
+    strokes: [], cur: null, timer: 0, seq: 0, res: null, penSeen: false,
+    objId: null, nl: false,   /* 確定で入れた文字（次の確定はこの続きに足す）／次は改行してから足す */
   };
-  hwBuild();
+  hwBuild(true);
   hwEnsure();
   ribbonRefresh();
 }
@@ -65305,6 +65326,7 @@ function hwClose(silent) {
   if (!HWP) return;
   clearTimeout(HWP.timer);
   if (HWP.root) HWP.root.remove();
+  document.querySelectorAll(".hw-menu").forEach(n => n.remove());
   window.removeEventListener("keydown", hwKey, true);
   window.removeEventListener("resize", hwRelayout);
   HWP = null;
@@ -65321,27 +65343,31 @@ function hwSeg(items, val, on) {
   });
   return w;
 }
-function hwBuild() {
-  const P = HWP;
+function hwBuild(first) {
+  const P = HWP, vert = P.dir === "v", cellMode = HWS.vmode !== "free";
   hwCss();
-  const root = el("div", { id: "hwpanel", class: "hw-panel" + (P.light ? " light" : ""), role: "dialog", "aria-label": T("手書き入力") });
+  const root = el("div", { id: "hwpanel", class: "hw-panel " + (vert ? "vert" : "horz") + (P.light ? " light" : ""), role: "dialog", "aria-label": T("手書き入力") });
   /* 押しても焦点を動かさない（文字の編集中なら、そのまま打てる状態を保つ） */
   root.addEventListener("mousedown", e => { if (!e.target.closest("input")) e.preventDefault(); });
   P.root = root;
-  const head = el("div", { class: "hw-head", title: T("枠を動かす") });
-  head.appendChild(el("span", { class: "hw-title", html: HW_ICON + `<span>${escapeHtml(T("手書き入力"))}</span>` }));
-  const tools = el("div", { class: "hw-tools" });
-  if (!P.caret) tools.appendChild(hwSeg([["h", T("横書き")], ["v", T("縦書き")]], P.dir, v => { P.dir = v; HWS.dir = v; hwSave(); hwReset(); }));
-  if (P.dir === "v") tools.appendChild(hwSeg([["cell", T("マス目")], ["free", T("自由")]], HWS.vmode, v => { HWS.vmode = v; hwSave(); hwReset(); }));
-  tools.appendChild(hwSeg([["ja", T("日本語")], ["en", T("英語")]], HWS.lang, v => { HWS.lang = v; hwSave(); hwReset(true); }));
-  head.appendChild(tools);
-  const x = el("button", { type: "button", class: "hw-x", html: "✕", title: T("閉じる"), "aria-label": T("閉じる") });
-  x.onclick = () => hwClose();
-  head.appendChild(x);
-  root.appendChild(head);
-  hwDragHead(head);
+  const privacy = T("読み取りは、この端末の中だけで行います。書いた字はどこにも送りません。");
+  const title = el("span", { class: "hw-title", title: privacy, html: HW_ICON + `<span>${escapeHtml(T("手書き入力"))}</span>` });
 
-  /* 色と大きさ（打っている文字へ入れるときは、その文字の書式に従うので出さない） */
+  /* 枠を出す側：縦書きは左右、横書きは上下 */
+  const mv = el("div", { class: "hw-seg hw-move", role: "group", "aria-label": T("枠を動かす") });
+  P.mvBtns = (vert ? [["left", "◀", T("枠を左へ")], ["right", "▶", T("枠を右へ")]] : [["top", "▲", T("枠を上へ")], ["bottom", "▼", T("枠を下へ")]]).map(([v, ic, tip]) => {
+    const b = el("button", { type: "button", class: "hw-sb", text: ic, title: tip, "aria-label": tip });
+    b.dataset.side = v;
+    b.onclick = () => hwSetSide(v);
+    mv.appendChild(b);
+    return b;
+  });
+
+  /* 向き・書き方・言語・色・大きさ（打っている文字へ入れるときは、その文字の向きと書式に従う） */
+  const tools = el("div", { class: "hw-tools" });
+  if (!P.caret) tools.appendChild(hwSeg([["h", T("横書き")], ["v", T("縦書き")]], P.dir, v => { if (v === P.dir) return; P.dir = v; HWS.dir = v; hwSave(); P.side = v === "v" ? (HWS.vside === "left" ? "left" : "right") : (HWS.hside === "top" ? "top" : "bottom"); P.objId = null; P.nl = false; hwReset(); }));
+  tools.appendChild(hwSeg([["cell", T("マス目")], ["free", T("自由")]], cellMode ? "cell" : "free", v => { HWS.vmode = v; hwSave(); hwReset(); }));
+  tools.appendChild(hwSeg([["ja", T("日本語")], ["en", T("英語")]], HWS.lang, v => { HWS.lang = v; hwSave(); hwReset(true); }));
   if (!P.caret) {
     const row = el("div", { class: "hw-style" });
     const sw = el("div", { class: "hw-sw", role: "group", "aria-label": T("文字の色") });
@@ -65354,19 +65380,16 @@ function hwBuild() {
     row.appendChild(sw);
     row.appendChild(el("span", { class: "hw-lab", text: T("大きさ") }));
     row.appendChild(hwSeg(HW_SIZES.map((s, i) => [i, hwSizeLabel(s[0])]), HWS.size, v => { HWS.size = v; hwSave(); hwBuildAgain(); }));
-    root.appendChild(row);
+    tools.appendChild(row);
   }
 
   /* 書く所 */
-  const pad = el("div", { class: "hw-pad " + (P.dir === "v" ? "v" : "h") });
-  const cvs = el("canvas", { class: "hw-cv", "aria-label": P.dir === "v" && HWS.vmode === "cell" ? T("1マスに1字ずつ書いてください") : T("ここに書いてください") });
+  const hint = cellMode ? T("1マスに1字ずつ書いてください") : T("ここに書いてください");
+  const pad = el("div", { class: "hw-pad " + (vert ? "v" : "h") + (cellMode ? " cell" : "") });
+  const cvs = el("canvas", { class: "hw-cv", "aria-label": hint });
   pad.appendChild(cvs);
-  pad.appendChild(el("div", { class: "hw-ph", text: P.dir === "v" && HWS.vmode === "cell" ? T("1マスに1字ずつ書いてください") : T("ここに書いてください") }));
+  pad.appendChild(el("div", { class: "hw-ph", text: hint }));
   pad.classList.toggle("ja", LANG !== "en");
-  const body = el("div", { class: "hw-body" });
-  body.appendChild(pad);
-  root.appendChild(body);
-  root.classList.toggle("vert", P.dir === "v");
   P.pad = pad; P.cv = cvs;
   hwPointer(cvs);
 
@@ -65377,110 +65400,170 @@ function hwBuild() {
   res.appendChild(P.out);
   P.alt = el("div", { class: "hw-alt" });
   res.appendChild(P.alt);
-  body.appendChild(res);
 
-  /* 下の操作 */
-  const foot = el("div", { class: "hw-foot" });
+  /* 操作 */
   const bt = (label, cls, fn, title) => { const b = el("button", { type: "button", class: "hw-b " + (cls || ""), text: label, title: title || label }); b.onclick = fn; return b; };
-  foot.appendChild(bt(T("1画もどす"), "", () => hwUndo(), T("1画もどす") + " (Ctrl+Z)"));
-  foot.appendChild(bt(T("消す"), "", () => hwClear()));
-  foot.appendChild(el("span", { class: "hw-note", text: T("読み取りは、この端末の中だけで行います。書いた字はどこにも送りません。") }));
-  if (!P.caret) {
-    const lab = el("label", { class: "hw-cont" });
-    const ck = el("input", { type: "checkbox" }); ck.checked = !!HWS.cont;
-    ck.onchange = () => { HWS.cont = ck.checked; hwSave(); };
-    lab.appendChild(ck); lab.appendChild(el("span", { text: T("続けて書く") }));
-    foot.appendChild(lab);
+  const undo = bt(T("1画もどす"), "", () => hwUndo(), T("1画もどす") + " (Ctrl+Z)");
+  const clr = bt(T("消す"), "", () => hwClear(), T("書いた線を消す"));
+  P.nlBtn = bt(T("改行"), "", () => hwNewline(), T("次の確定を、新しい行（縦書きは次の列）から入れます"));
+  P.ins = bt(T("確定"), "pri", () => hwCommit(), T("板書に入れます。枠は開いたままで、続けて書けます") + " (Enter)");
+  const close = bt(T("閉じる"), "", () => hwClose(), T("閉じる") + " (Esc)");
+
+  if (vert) {
+    const side = el("div", { class: "hw-side" });
+    const head = el("div", { class: "hw-head" });
+    head.appendChild(title); head.appendChild(mv);
+    side.appendChild(head);
+    side.appendChild(tools);
+    side.appendChild(res);
+    side.appendChild(el("div", { class: "hw-fill" }));
+    const foot = el("div", { class: "hw-foot" });
+    foot.appendChild(el("div", { class: "hw-row" }, [undo, clr]));
+    foot.appendChild(el("div", { class: "hw-row" }, [P.nlBtn, close]));
+    foot.appendChild(P.ins);
+    side.appendChild(foot);
+    side.appendChild(el("div", { class: "hw-note", text: privacy }));
+    root.appendChild(side);
+    root.appendChild(pad);
+  } else {
+    const head = el("div", { class: "hw-head" });
+    head.appendChild(title); head.appendChild(tools);
+    head.appendChild(el("span", { class: "hw-note", text: privacy }));
+    head.appendChild(mv);
+    root.appendChild(head);
+    root.appendChild(pad);
+    const bot = el("div", { class: "hw-bot" });
+    bot.appendChild(res);
+    const foot = el("div", { class: "hw-foot" });
+    foot.appendChild(el("div", { class: "hw-row" }, [undo, clr]));
+    foot.appendChild(el("div", { class: "hw-row go" }, [P.nlBtn, P.ins, close]));
+    bot.appendChild(foot);
+    root.appendChild(bot);
   }
-  P.ins = bt(T("入れる"), "pri", () => hwInsert(), T("入れる") + " (Enter)");
-  foot.appendChild(P.ins);
-  root.appendChild(foot);
 
   document.body.appendChild(root);
   window.addEventListener("keydown", hwKey, true);
   window.addEventListener("resize", hwRelayout);
-  hwRelayout(true);
+  hwRelayout(first === true);
   hwShowResult();
 }
 /* 大きさなどを変えたとき：書いた線は残して作り直す */
 function hwBuildAgain() {
   if (!HWP) return;
-  const keep = { strokes: HWP.strokes, res: HWP.res, pos: HWP.pos };
+  const keep = { strokes: HWP.strokes, res: HWP.res };
   HWP.root.remove(); window.removeEventListener("keydown", hwKey, true); window.removeEventListener("resize", hwRelayout);
+  HWP.sz = null;
   hwBuild();
   HWP.strokes = keep.strokes; HWP.res = keep.res;
-  if (keep.pos) hwMoveTo(keep.pos.x, keep.pos.y);
   hwDraw(); hwShowResult();
 }
-/* 向きや言語を変えたとき：書いた線は捨てる（向きが変わると意味が変わるため）。言語だけなら読み直す */
+/* 向き・書き方・言語を変えたとき：書いた線は捨てる（マスの並びが変わると意味が変わるため）。言語だけなら読み直す */
 function hwReset(reread) {
   if (!HWP) return;
-  const pos = HWP.pos, strokes = HWP.strokes;
+  const strokes = HWP.strokes;
   HWP.root.remove(); window.removeEventListener("keydown", hwKey, true); window.removeEventListener("resize", hwRelayout);
-  HWP.strokes = reread ? strokes : []; HWP.res = null;
+  HWP.strokes = reread ? strokes : []; HWP.res = null; HWP.seq++;
+  HWP.sz = null;
   hwBuild();
-  if (pos) hwMoveTo(pos.x, pos.y);
   hwDraw();
   if (reread && HWP.strokes.length) hwSchedule(0);
 }
 
-/* 書く所の大きさ：横書きは横長の帯、縦書きは縦長の列（マス目は1字ぶんの正方形を縦に並べる） */
-function hwPadSize() {
-  const vw = innerWidth, vh = innerHeight;
+/* 書く所の大きさ。st＝黒板の見えている範囲（画面上の四角） */
+function hwPadSize(st) {
+  const coarse = !!(window.matchMedia && matchMedia("(pointer:coarse)").matches);
+  const T0 = coarse ? HW_CELL.coarse : HW_CELL.fine, G = 6;
+  const cellMode = HWS.vmode !== "free";
   if (HWP.dir === "h") {
-    const h = clamp(Math.round(vh * 0.26), 150, 230);
-    return { w: clamp(Math.round(vw * 0.62), 300, 920), h };
+    /* 横書き：横いっぱい。行は黒板の半分ほどの高さに収まるだけ（1〜3行） */
+    const W = Math.max(300, Math.round(st.width) - 16 - 30);
+    if (!cellMode) return { mode: "free", w: W, h: clamp(Math.round(T0 * 1.45), 112, 180) };
+    const cols = Math.max(3, Math.floor((W - G * 2) / T0)), cell = Math.min(HW_CELL.max, Math.floor((W - G * 2) / cols));
+    const rows = clamp(Math.floor((st.height * 0.52 - 150 - G * 2) / cell), 1, 3);
+    return { mode: "cell", cols, rows, cell, ox: G, oy: G, w: cols * cell + G * 2, h: rows * cell + G * 2 };
   }
-  const h = clamp(Math.round(vh - 330), 260, 640);
-  if (HWS.vmode === "cell") { const cell = clamp(Math.round(h / 5), 70, 120), n = Math.max(3, Math.floor(h / cell)); return { w: cell + 28, h: cell * n + 20, cell, n }; }
-  return { w: clamp(Math.round(h * 0.34), 150, 210), h };
+  /* 縦書き：縦いっぱい。列は黒板の4割ほどの幅に収まるだけ（1〜3列） */
+  const H = Math.max(280, Math.round(st.height) - 16 - 26);
+  if (!cellMode) return { mode: "free", w: clamp(Math.round(T0 * 1.45), 112, 180), h: H };
+  const rows = Math.max(3, Math.floor((H - G * 2) / T0)), cell = Math.min(HW_CELL.max, Math.floor((H - G * 2) / rows));
+  const cols = clamp(Math.floor((st.width * 0.42 - HW_SIDE_W - 40 - G * 2) / cell), 1, 3);
+  return { mode: "cell", cols, rows, cell, ox: G, oy: G, w: cols * cell + G * 2, h: rows * cell + G * 2 };
 }
+function hwStageRect() {
+  const s = $("#stage"), r = s && s.getBoundingClientRect();
+  if (r && r.width > 200 && r.height > 200) return r;
+  return { left: 0, top: 0, right: innerWidth, bottom: innerHeight, width: innerWidth, height: innerHeight };
+}
+/* 枠を黒板の端に沿って置き、書く所の大きさを決め直す */
 function hwRelayout(first) {
   if (!HWP) return;
-  const P = HWP, sz = hwPadSize(), dpr = window.devicePixelRatio || 1;
+  const P = HWP, st = hwStageRect(), vert = P.dir === "v", M = 8, rs = P.root.style;
+  rs.left = rs.right = rs.top = rs.bottom = "";
+  const L = Math.max(M, st.left + M) + "px", R = Math.max(M, innerWidth - st.right + M) + "px";
+  const Tp = Math.max(M, st.top + M) + "px", B = Math.max(M, innerHeight - st.bottom + M) + "px";
+  if (vert) { rs.top = Tp; rs.bottom = B; if (P.side === "left") rs.left = L; else rs.right = R; }
+  else { rs.left = L; rs.right = R; if (P.side === "top") rs.top = Tp; else rs.bottom = B; }
+  P.root.classList.toggle("dock-left", vert && P.side === "left");
+  (P.mvBtns || []).forEach(b => { const on = b.dataset.side === P.side; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); });
+
+  const sz = hwPadSize(st), old = P.sz, dpr = window.devicePixelRatio || 1;
+  /* 窓の大きさが変わってマスの並びが変わったら、書きかけの線は意味が変わるので消す */
+  if (old && P.strokes.length && ["mode", "w", "h", "cell", "cols", "rows"].some(k => old[k] !== sz[k])) { P.strokes = []; P.res = null; P.seq++; hwShowResult(); }
   P.sz = sz;
   P.cv.style.width = sz.w + "px"; P.cv.style.height = sz.h + "px";
   P.cv.width = Math.round(sz.w * dpr); P.cv.height = Math.round(sz.h * dpr);
   P.dpr = dpr;
-  if (first === true) {
-    /* 入れる所のそばに出す（隠さないよう、横書きは下に・縦書きは左右の空いている方に） */
-    const r = P.root.getBoundingClientRect(), st = $("#stage").getBoundingClientRect();
-    let x = (innerWidth - r.width) / 2, y = innerHeight - r.height - 48;
-    if (P.at) {
-      const s = worldToScreen(P.at.x, P.at.y), ax = st.left + s.x, ay = st.top + s.y, fs = hwFontSize() * S.zoom;
-      if (P.dir === "h") { x = ax - 40; y = ay + fs * 1.1 + 16; if (y + r.height > innerHeight - 8) y = ay - r.height - fs * 0.8 - 16; }
-      else { x = ax + fs + 24; y = ay - 30; if (x + r.width > innerWidth - 8) x = ax - r.width - fs - 24; }
-    } else if (P.caret) {
-      const c = $("#wcaret"), cr = c && c.getBoundingClientRect();
-      if (cr && cr.width + cr.height > 0) { x = cr.left - 40; y = cr.bottom + 24; if (y + r.height > innerHeight - 8) y = cr.top - r.height - 24; }
-    }
-    hwMoveTo(x, y);
-  } else if (P.pos) hwMoveTo(P.pos.x, P.pos.y);
   hwDraw();
+
+  /* 入れる所が枠に隠れるなら、今回だけ反対側に出す */
+  if (first === true) {
+    const a = hwAnchorScreen(), rr = P.root.getBoundingClientRect(), g = 28;
+    if (a && a.x > rr.left - g && a.x < rr.right + g && a.y > rr.top - g && a.y < rr.bottom + g) {
+      P.side = { left: "right", right: "left", top: "bottom", bottom: "top" }[P.side];
+      hwRelayout();
+    }
+  }
 }
-function hwMoveTo(x, y) {
-  const r = HWP.root.getBoundingClientRect();
-  x = clamp(x, 8, Math.max(8, innerWidth - r.width - 8));
-  y = clamp(y, 8, Math.max(8, innerHeight - r.height - 8));
-  HWP.pos = { x, y };
-  HWP.root.style.left = x + "px"; HWP.root.style.top = y + "px";
+/* 文字を入れる所（画面の座標） */
+function hwAnchorScreen() {
+  const P = HWP;
+  if (P.at) { const st = $("#stage").getBoundingClientRect(), s = worldToScreen(P.at.x, P.at.y); return { x: st.left + s.x, y: st.top + s.y }; }
+  if (P.caret) { const c = $("#wcaret"), r = c && c.getBoundingClientRect(); if (r && r.width + r.height > 0) return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
+  return null;
 }
-function hwDragHead(head) {
-  head.addEventListener("pointerdown", e => {
-    if (e.target.closest("button")) return;
-    const p0 = { x: e.clientX, y: e.clientY }, s0 = Object.assign({}, HWP.pos);
-    head.setPointerCapture(e.pointerId);
-    const mv = ev => hwMoveTo(s0.x + ev.clientX - p0.x, s0.y + ev.clientY - p0.y);
-    const up = () => { head.removeEventListener("pointermove", mv); head.removeEventListener("pointerup", up); head.removeEventListener("pointercancel", up); };
-    head.addEventListener("pointermove", mv); head.addEventListener("pointerup", up); head.addEventListener("pointercancel", up);
-  });
+/* ◀▶（▲▼）：枠を出す側を変える（次からもその側に出す） */
+function hwSetSide(v) {
+  const P = HWP; if (!P || P.side === v) return;
+  P.side = v;
+  if (P.dir === "v") HWS.vside = v; else HWS.hside = v;
+  hwSave();
+  hwRelayout();
 }
 
 /* ---- 書く ---- */
+/* マスの一覧（読む順：横書きは左→右・上→下、縦書きは上→下・右→左） */
 function hwCells() {
   const sz = HWP.sz, out = [];
-  for (let i = 0; i < sz.n; i++) out.push({ x: (sz.w - sz.cell) / 2, y: 10 + i * sz.cell, w: sz.cell, h: sz.cell });
+  if (!sz || sz.mode !== "cell") return out;
+  const c0 = sz.cell;
+  if (HWP.dir === "h") { for (let r = 0; r < sz.rows; r++) for (let c = 0; c < sz.cols; c++) out.push({ x: sz.ox + c * c0, y: sz.oy + r * c0, w: c0, h: c0 }); }
+  else { for (let c = 0; c < sz.cols; c++) for (let r = 0; r < sz.rows; r++) out.push({ x: sz.ox + (sz.cols - 1 - c) * c0, y: sz.oy + r * c0, w: c0, h: c0 }); }
   return out;
+}
+/* 1画がどのマスの字か：画の外接四角の中心に最も近いマス */
+function hwCellOf(s, cells) {
+  const b = hwBBox([s]), cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
+  let best = 0, bd = Infinity;
+  cells.forEach((c, i) => {
+    const dx = Math.max(c.x - cx, 0, cx - c.x - c.w), dy = Math.max(c.y - cy, 0, cy - c.y - c.h), d = dx * dx + dy * dy;
+    if (d < bd) { bd = d; best = i; }
+  });
+  return best;
+}
+function hwPerCell(cells) {
+  const per = cells.map(() => []);
+  if (cells.length) HWP.strokes.forEach(s => per[hwCellOf(s, cells)].push(s));
+  return per;
 }
 function hwPointer(cv) {
   const pos = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top, p: e.pressure > 0 ? e.pressure : 0.5 }; };
@@ -65514,32 +65597,41 @@ function hwPointer(cv) {
   cv.addEventListener("contextmenu", e => e.preventDefault());
 }
 function hwDraw() {
-  const P = HWP; if (!P || !P.cv) return;
+  const P = HWP; if (!P || !P.cv || !P.sz) return;
   const g = P.cv.getContext("2d"), sz = P.sz, d = P.dpr;
   g.setTransform(d, 0, 0, d, 0, 0);
   g.clearRect(0, 0, sz.w, sz.h);
-  /* 補助線 */
+  const ink = P.light ? "40,50,60" : "255,255,255";
   g.save();
-  g.strokeStyle = P.light ? "rgba(40,50,60,.16)" : "rgba(255,255,255,.16)";
-  g.lineWidth = 1; g.setLineDash([5, 5]);
-  if (P.dir === "h") {
-    const y0 = sz.h * 0.14, y1 = sz.h * 0.86;
-    g.beginPath(); g.moveTo(14, y0); g.lineTo(sz.w - 14, y0); g.moveTo(14, y1); g.lineTo(sz.w - 14, y1); g.stroke();
-    g.setLineDash([2, 6]); g.beginPath(); g.moveTo(14, sz.h / 2); g.lineTo(sz.w - 14, sz.h / 2); g.stroke();
-  } else if (HWS.vmode === "cell") {
-    g.setLineDash([]);
-    hwCells().forEach(c => { g.strokeRect(c.x + 0.5, c.y + 0.5, c.w - 1, c.h - 1); });
-    g.setLineDash([2, 5]);
-    hwCells().forEach(c => { g.beginPath(); g.moveTo(c.x + c.w / 2, c.y + 6); g.lineTo(c.x + c.w / 2, c.y + c.h - 6); g.moveTo(c.x + 6, c.y + c.h / 2); g.lineTo(c.x + c.w - 6, c.y + c.h / 2); g.stroke(); });
+  if (sz.mode === "cell") {
+    /* 原稿用紙のマス：枠は実線、中の十字は点線。次に書くマスを薄く照らす */
+    const cells = hwCells(), per = hwPerCell(cells);
+    let last = -1; per.forEach((ss, i) => { if (ss.length) last = i; });
+    const next = last + 1 < cells.length ? cells[last + 1] : null;
+    if (next) { g.fillStyle = P.light ? "rgba(184,137,31,.10)" : "rgba(232,196,104,.10)"; g.fillRect(next.x, next.y, next.w, next.h); }
+    g.strokeStyle = `rgba(${ink},.22)`; g.lineWidth = 1;
+    cells.forEach(c => g.strokeRect(c.x + 0.5, c.y + 0.5, c.w - 1, c.h - 1));
+    g.strokeStyle = `rgba(${ink},.12)`; g.setLineDash([2, 5]);
+    g.beginPath();
+    cells.forEach(c => { g.moveTo(c.x + c.w / 2, c.y + 8); g.lineTo(c.x + c.w / 2, c.y + c.h - 8); g.moveTo(c.x + 8, c.y + c.h / 2); g.lineTo(c.x + c.w - 8, c.y + c.h / 2); });
+    g.stroke();
   } else {
-    const x0 = sz.w * 0.16, x1 = sz.w * 0.84;
-    g.beginPath(); g.moveTo(x0, 14); g.lineTo(x0, sz.h - 14); g.moveTo(x1, 14); g.lineTo(x1, sz.h - 14); g.stroke();
+    g.strokeStyle = `rgba(${ink},.16)`; g.lineWidth = 1; g.setLineDash([5, 5]);
+    g.beginPath();
+    if (P.dir === "h") {
+      const y0 = sz.h * 0.14, y1 = sz.h * 0.86;
+      g.moveTo(14, y0); g.lineTo(sz.w - 14, y0); g.moveTo(14, y1); g.lineTo(sz.w - 14, y1);
+    } else {
+      const x0 = sz.w * 0.16, x1 = sz.w * 0.84;
+      g.moveTo(x0, 14); g.lineTo(x0, sz.h - 14); g.moveTo(x1, 14); g.lineTo(x1, sz.h - 14);
+    }
+    g.stroke();
   }
   g.restore();
   P.pad.classList.toggle("inked", !!(P.strokes.length || P.cur));
   /* 線：選んだ色で、筆圧に合わせて少し太さを変える */
   g.strokeStyle = hwColor(); g.fillStyle = hwColor(); g.lineCap = g.lineJoin = "round";
-  const base = P.dir === "h" ? sz.h * 0.028 : (sz.cell || sz.w * 0.6) * 0.045;
+  const base = sz.mode === "cell" ? sz.cell * 0.045 : (P.dir === "h" ? sz.h : sz.w) * 0.03;
   for (const s of P.strokes.concat(P.cur ? [P.cur] : [])) {
     if (s.length === 1) { g.beginPath(); g.arc(s[0].x, s[0].y, base * 0.6, 0, Math.PI * 2); g.fill(); continue; }
     for (let i = 1; i < s.length; i++) {
@@ -65549,7 +65641,7 @@ function hwDraw() {
   }
 }
 function hwUndo() { if (!HWP || !HWP.strokes.length) return; HWP.strokes.pop(); HWP.seq++; hwDraw(); if (HWP.strokes.length) hwSchedule(200); else { HWP.res = null; hwShowResult(); } }
-function hwClear() { if (!HWP) return; HWP.strokes = []; HWP.res = null; HWP.seq++; hwDraw(); hwShowResult(); }
+function hwClear() { if (!HWP) return; clearTimeout(HWP.timer); HWP.strokes = []; HWP.res = null; HWP.seq++; hwDraw(); hwShowResult(); }
 
 /* ---- 読み取る ---- */
 function hwSchedule(ms) {
@@ -65557,21 +65649,23 @@ function hwSchedule(ms) {
   clearTimeout(P.timer);
   P.timer = setTimeout(() => hwRun(), ms);
 }
-/* 枠の中の線を、読み取り用の「横一行」の線に直す（縦書きは字を横に並べ直す） */
+/* 枠の中の線を、読み取り用の「横一行」の線に直す（マス目は字を順に横へ並べ直す） */
 function hwLineStrokes() {
   const P = HWP, sz = P.sz;
-  if (P.dir === "h") return { strokes: P.strokes, guide: sz.h * 0.72 * 0.9 };
-  if (HWS.vmode === "cell") {
-    const cells = hwCells(), out = [];
-    let k = 0;
-    cells.forEach(c => {
-      const ss = P.strokes.filter(s => { const b = hwBBox([s]); const cy = (b.y0 + b.y1) / 2; return cy >= c.y && cy < c.y + c.h; });
-      if (!ss.length) return;
+  if (sz.mode === "cell") {
+    const cells = hwCells(), per = hwPerCell(cells), out = [], en = HWS.lang === "en";
+    let k = 0, n = 0, gap = false;
+    per.forEach((ss, i) => {
+      if (!ss.length) { if (n) gap = true; return; }
+      if (gap && en) k += 0.9;   /* 英語：あけたマスは語の切れ目（空白として読ませる） */
+      gap = false;
+      const c = cells[i];
       out.push(...ss.map(s => s.map(p => ({ x: p.x - c.x + k * c.w * 1.04, y: p.y - c.y, p: p.p }))));
-      k++;
+      k++; n++;
     });
-    return { strokes: out, guide: sz.cell * 0.8, nchars: k };
+    return { strokes: out, guide: sz.cell * 0.8, nchars: n };
   }
+  if (P.dir === "h") return { strokes: P.strokes, guide: sz.h * 0.72 * 0.9 };
   /* 自由な縦書き：90°回して横一行にする（上が左に来る） */
   return { strokes: P.strokes.map(s => s.map(p => ({ x: p.y, y: -p.x, p: p.p }))), guide: sz.w * 0.68 * 0.9 };
 }
@@ -65588,7 +65682,7 @@ async function hwRun() {
   finally { HW.busy = false; }
   if (HWP !== P) return;
   P.reading = false;
-  if (seq !== P.seq) { hwSchedule(0); return; }   /* 読んでいる間に書き足した */
+  if (seq !== P.seq) { if (P.strokes.length) hwSchedule(0); else hwShowResult(); return; }   /* 読んでいる間に書き足した・消した */
   if (r) P.res = { text: r.best, alts: r.alts, cands: r.cands };
   hwShowResult();
 }
@@ -65628,7 +65722,7 @@ function hwErrText(code) {
 function hwShowResult() {
   const P = HWP; if (!P || !P.out) return;
   hwShowResult0(P);
-  hwKeepInView();
+  hwSyncNl();
 }
 function hwShowResult0(P) {
   const out = P.out, alt = P.alt;
@@ -65680,7 +65774,9 @@ function hwShowResult0(P) {
   if (HW.st !== "ready") { out.appendChild(el("span", { class: "hw-msg", html: `<i class="hw-spin"></i>${escapeHtml(T("読み取りの準備中…"))}` })); P.ins.disabled = true; return; }
   const res = P.res;
   if (!res || !res.text) {
-    out.appendChild(el("span", { class: "hw-msg", html: P.reading ? `<i class="hw-spin"></i>${escapeHtml(T("読み取り中…"))}` : escapeHtml(T("読み取った字がありません")) }));
+    const msg = P.reading ? `<i class="hw-spin"></i>${escapeHtml(T("読み取り中…"))}`
+      : escapeHtml(hwHasPlaced() ? T("続けて書けます。［確定］で、さっき入れた文字の続きに入ります") : T("読み取った字がありません"));
+    out.appendChild(el("span", { class: "hw-msg", html: msg }));
     P.ins.disabled = true;
     return;
   }
@@ -65701,8 +65797,6 @@ function hwShowResult0(P) {
     });
   }
 }
-/* 中身が変わって枠の大きさが変わっても、画面からはみ出さないように置き直す */
-function hwKeepInView() { if (HWP && HWP.pos) hwMoveTo(HWP.pos.x, HWP.pos.y); }
 function hwCharMenu(btn, i) {
   const P = HWP, res = P.res, chars = [...res.text];
   const list = (res.alts && res.alts[i]) || [chars[i]];
@@ -65725,43 +65819,77 @@ function hwCharMenu(btn, i) {
   setTimeout(() => document.addEventListener("pointerdown", off, true), 0);
 }
 
-/* ---- 入れる ---- */
-function hwInsert() {
+/* ---- 確定（板書に入れる。枠は開いたまま） ---- */
+/* さっき確定で入れた文字（消されたり、向きが変わっていたら無し） */
+function hwPlaced() {
+  const P = HWP, o = P && P.objId ? objById(P.objId) : null;
+  return o && o.type === "text" && !!o.props.vertical === (P.dir === "v") ? o : null;
+}
+function hwHasPlaced() { return !!(HWP && (HWP.caret || hwPlaced())); }
+function hwCommit() {
   const P = HWP; if (!P || !P.res || !P.res.text) return;
   const text = P.res.text;
   if (P.caret) {
     const o = S.editing && objById(S.editing);
     if (!o) { hwClose(); return; }
-    const ta = $("#editbox");
-    ta.focus({ preventScroll: true });
-    if (!document.execCommand("insertText", false, text)) {
-      const s = ta.selectionStart, e = ta.selectionEnd;
-      ta.setRangeText(text, s, e, "end");
-      ta.dispatchEvent(new Event("input", { bubbles: true }));
-    }
+    hwTypeAtCaret(text);
     hwClear();
     return;
   }
-  const vertical = P.dir === "v", wp = P.placed || P.at || hwDefaultAt();
-  const o = buildFromTool(vertical ? "vtext" : "text", wp, wp, false);
-  if (!o) return;
-  const p = o.props;
-  p.text = text; p.autoFit = true; p.autoSize = true; p.align = "start"; p.valign = "start";
-  p.fontSize = hwFontSize(); p.color = hwColor();
-  delete p.spans;
-  const fs = p.fontSize, lh = fs * (p.lineHeight || 1.4);
-  if (!vertical) { o.x = wp.x - fs * 0.05; o.y = wp.y - lh / 2; o.width = fs; o.height = lh; }
-  else { o.width = lh; o.height = fs; o.x = wp.x - lh / 2; o.y = wp.y - fs * 0.05; }
-  placeObject(o, wp);
-  if (!isSheet() || vertical) autoSizeText(o, wedPad(p));
+  const vertical = P.dir === "v";
+  let o = hwPlaced();
+  if (o) {
+    /* 続きに足す（［改行］のあとは新しい行・列から。英語は語と語の間をあける） */
+    const p = o.props, prev = String(p.text || "");
+    const sep = P.nl ? "\n" : (HWS.lang === "en" && /[A-Za-z0-9.,;:!?)]$/.test(prev) && /^[A-Za-z0-9(]/.test(text) ? " " : "");
+    p.text = prev + sep + text;
+    if (typeof autoFitText === "function") autoFitText(o);
+    else if (!isSheet() || vertical) autoSizeText(o, wedPad(p));
+  } else {
+    const wp = P.at || hwDefaultAt();
+    o = buildFromTool(vertical ? "vtext" : "text", wp, wp, false);
+    if (!o) return;
+    const p = o.props;
+    p.text = text; p.autoFit = true; p.autoSize = true; p.align = "start"; p.valign = "start";
+    p.fontSize = hwFontSize(); p.color = hwColor();
+    delete p.spans;
+    const fs = p.fontSize, lh = fs * (p.lineHeight || 1.4);
+    if (!vertical) { o.x = wp.x - fs * 0.05; o.y = wp.y - lh / 2; o.width = fs; o.height = lh; }
+    else { o.width = lh; o.height = fs; o.x = wp.x - lh / 2; o.y = wp.y - fs * 0.05; }
+    placeObject(o, wp);
+    if (!isSheet() || vertical) autoSizeText(o, wedPad(p));
+    P.objId = o.id;
+  }
+  P.nl = false;
   pushHistory(T("手書きで入れた文字"));
   S.sel = [o.id];
   refreshAll(); render();
-  /* 次に入れる所：横書きは下の行、縦書きは左の列 */
-  const bb = objBBox(o);
-  P.placed = vertical ? { x: bb.x - lh * 0.55, y: wp.y } : { x: wp.x, y: bb.y + bb.h + lh * 0.55 };
-  if (HWS.cont) hwClear();
-  else hwClose();
+  hwClear();
+}
+function hwTypeAtCaret(text) {
+  const ta = $("#editbox");
+  ta.focus({ preventScroll: true });
+  if (!document.execCommand("insertText", false, text)) {
+    const s = ta.selectionStart, e = ta.selectionEnd;
+    ta.setRangeText(text, s, e, "end");
+    ta.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+}
+/* ［改行］：打っている文字へはすぐ改行を入れる。板書へは、次の確定を新しい行（縦書きは次の列）から入れる */
+function hwNewline() {
+  const P = HWP; if (!P) return;
+  if (P.caret) { if (S.editing && objById(S.editing)) hwTypeAtCaret("\n"); return; }
+  if (!hwPlaced()) return;
+  P.nl = !P.nl;
+  hwSyncNl();
+}
+function hwSyncNl() {
+  const P = HWP; if (!P || !P.nlBtn) return;
+  const ok = P.caret || !!hwPlaced();
+  if (!ok) P.nl = false;
+  P.nlBtn.disabled = !ok;
+  P.nlBtn.classList.toggle("on", !!P.nl);
+  P.nlBtn.setAttribute("aria-pressed", P.nl ? "true" : "false");
 }
 /* 位置を決めずに開いたとき（リボンから）は、いま見えている黒板の真ん中あたり */
 function hwDefaultAt() {
@@ -65775,7 +65903,7 @@ function hwKey(e) {
   const k = e.key;
   if (k === "Escape") { e.preventDefault(); e.stopPropagation(); hwClose(); return; }
   if ((e.ctrlKey || e.metaKey) && (k === "z" || k === "Z") && HWP.strokes.length && !S.editing) { e.preventDefault(); e.stopPropagation(); hwUndo(); return; }
-  if (k === "Enter" && !HWP.caret && !e.isComposing) { e.preventDefault(); e.stopPropagation(); hwInsert(); }
+  if (k === "Enter" && !HWP.caret && !e.isComposing) { e.preventDefault(); e.stopPropagation(); hwCommit(); }
 }
 
 /* ---- リボンのボタン・右クリック ---- */
@@ -65796,7 +65924,21 @@ function hwMenu(anchor) {
     { sep: true },
     { label: T("ペンで押したら手書き入力"), on: !!HWS.penTap, run: () => { HWS.penTap = !HWS.penTap; hwSave(); ribbonRefresh(); } },
     { note: T("ペンで黒板の何もない所を軽く押すと、手書きの枠を出します。") },
+    { sep: true },
+    { head: T("縦書きの枠を出す所") },
+    { label: T("画面の右"), on: HWS.vside !== "left", run: () => hwSideDefault("v", "right") },
+    { label: T("画面の左"), on: HWS.vside === "left", run: () => hwSideDefault("v", "left") },
+    { head: T("横書きの枠を出す所") },
+    { label: T("画面の下"), on: HWS.hside !== "top", run: () => hwSideDefault("h", "bottom") },
+    { label: T("画面の上"), on: HWS.hside === "top", run: () => hwSideDefault("h", "top") },
   ].concat(hwIsApp() || location.protocol === "file:" ? [] : hwMenuParts()));
+}
+/* 枠を出す側の既定（開いている枠が同じ向きなら、すぐ動かす） */
+function hwSideDefault(dir, v) {
+  if (dir === "v") HWS.vside = v; else HWS.hside = v;
+  hwSave();
+  if (HWP && HWP.dir === dir && HWP.side !== v) { HWP.side = v; hwRelayout(); }
+  ribbonRefresh();
 }
 /* ウェブ版だけ：読み取りの部品のダウンロード・削除 */
 function hwMenuParts() {
@@ -65820,52 +65962,74 @@ function hwMenuParts() {
 function hwCss() {
   if ($("#hw-css")) return;
   const css = `
-.hw-panel{position:fixed;z-index:9000;left:0;top:0;display:flex;flex-direction:column;gap:10px;padding:10px 14px 12px;
+.hw-panel{position:fixed;z-index:9000;display:flex;gap:8px;padding:10px 14px 12px;box-sizing:border-box;
   background:var(--panel);color:var(--tx);border:1px solid var(--line2);border-radius:14px;
-  box-shadow:0 2px 6px rgba(40,30,10,.10),0 18px 48px rgba(40,30,10,.22);user-select:none;-webkit-user-select:none;touch-action:none;max-width:calc(100vw - 16px)}
-.hw-head{display:flex;align-items:center;gap:12px;cursor:grab;min-height:34px}
-.hw-head:active{cursor:grabbing}
+  box-shadow:0 2px 6px rgba(40,30,10,.10),0 18px 48px rgba(40,30,10,.22);user-select:none;-webkit-user-select:none;touch-action:none}
+.hw-panel.horz{flex-direction:column}
+.hw-panel.vert{flex-direction:row;align-items:stretch;gap:14px;padding:12px}
+.hw-panel.vert.dock-left{flex-direction:row-reverse}
+.hw-head{display:flex;align-items:center;gap:10px;min-height:34px}
+.hw-panel.horz .hw-head{flex-wrap:wrap;row-gap:6px}
 .hw-title{display:flex;align-items:center;gap:7px;font-weight:700;font-size:14px;letter-spacing:.02em;white-space:nowrap}
 .hw-title .hw-ico{color:var(--tx)}
-.hw-tools{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
+.hw-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.hw-style{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .hw-seg{display:inline-flex;border:1px solid var(--line2);border-radius:9px;overflow:hidden;background:var(--panel2)}
 .hw-sb{padding:6px 12px;font-size:12.5px;color:var(--tx2);min-height:32px;transition:background .12s,color .12s}
 .hw-sb+.hw-sb{border-left:1px solid var(--line)}
 .hw-sb:hover{background:var(--line)}
 .hw-sb.on{background:var(--brass);color:var(--onBrass);font-weight:600}
-.hw-x{width:34px;height:34px;border-radius:9px;color:var(--tx2);font-size:15px;flex:0 0 auto}
-.hw-x:hover{background:var(--panel2);color:var(--tx)}
-.hw-style{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.hw-move .hw-sb{min-width:38px;padding:6px 10px;font-size:12px}
+.hw-panel.horz .hw-move{margin-left:auto}
+.hw-panel.vert .hw-move{margin-left:auto}
 .hw-lab{font-size:11.5px;color:var(--tx3);letter-spacing:.04em;white-space:nowrap}
-.hw-sw{display:flex;gap:6px;margin-right:8px}
-.hw-c{width:26px;height:26px;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 1px rgba(0,0,0,.18);position:relative}
+.hw-sw{display:flex;gap:6px;flex-wrap:wrap}
+.hw-c{width:26px;height:26px;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 1px rgba(0,0,0,.18);position:relative;flex:0 0 auto}
 .hw-c.on::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:2px solid var(--brass)}
-.hw-pad{position:relative;align-self:center;border-radius:10px;overflow:hidden;
+.hw-note{font-size:11px;color:var(--tx3);line-height:1.45}
+.hw-panel.horz .hw-head .hw-note{flex:1 1 140px;min-width:0;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 書く所 */
+.hw-pad{position:relative;align-self:center;flex:0 0 auto;border-radius:10px;overflow:hidden;
   background:#26362f;box-shadow:inset 0 0 0 1px rgba(0,0,0,.25),inset 0 2px 10px rgba(0,0,0,.25)}
 .hw-panel.light .hw-pad{background:#fbfaf6;box-shadow:inset 0 0 0 1px var(--line2)}
 .hw-cv{display:block;touch-action:none;cursor:crosshair}
 .hw-ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;
   color:rgba(255,255,255,.34);font-size:15px;letter-spacing:.08em;transition:opacity .2s}
+.hw-pad.cell .hw-ph{align-items:flex-end;padding-bottom:10px;font-size:12.5px}
 .hw-pad.v .hw-ph{writing-mode:vertical-rl;text-orientation:mixed;letter-spacing:.02em;font-size:14px}
+.hw-pad.v.cell .hw-ph{align-items:center;justify-content:flex-start;padding:0 0 0 8px;font-size:12.5px}
 .hw-pad.v.ja .hw-ph{text-orientation:upright}
-.hw-body{display:flex;flex-direction:column;gap:10px}
-.hw-panel.vert .hw-body{flex-direction:row;align-items:flex-start;gap:16px}
-.hw-panel.vert .hw-pad{align-self:flex-start}
-.hw-panel.vert .hw-res{display:flex;flex-direction:column;align-items:stretch;flex:1 1 auto;min-width:240px}
-.hw-panel.vert .hw-alt{flex-direction:row}
 .hw-panel.light .hw-ph{color:rgba(40,50,60,.32)}
 .hw-pad.inked .hw-ph{opacity:0}
+/* 縦書き：操作の列 */
+.hw-side{width:${HW_SIDE_W}px;flex:0 0 auto;display:flex;flex-direction:column;gap:10px;min-height:0;overflow:auto}
+.hw-side>*{flex-shrink:0}
+.hw-panel.vert .hw-head{flex-wrap:nowrap}
+.hw-panel.vert .hw-tools{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.hw-panel.vert .hw-tools>.hw-seg{display:flex}
+.hw-panel.vert .hw-tools .hw-sb{flex:1 1 0;padding:5px 4px;min-height:30px}
+.hw-panel.vert .hw-style{grid-column:1/-1;flex-direction:column;align-items:stretch;gap:7px;margin-top:2px}
+.hw-panel.vert .hw-style .hw-lab{display:none}
+.hw-panel.vert .hw-style .hw-sw{gap:5px;justify-content:space-between}
+.hw-panel.vert .hw-c{width:22px;height:22px}
+.hw-panel.vert .hw-style .hw-seg{display:flex}
+.hw-panel.vert .hw-b{min-height:34px}
+.hw-panel.vert .hw-b.pri{min-height:42px}
+.hw-fill{flex:1 1 auto !important;min-height:2px}
+@media (max-height:900px){.hw-panel.vert .hw-note{display:none}}
+/* 読み取った字 */
 .hw-res{display:grid;grid-template-columns:auto 1fr;align-items:center;column-gap:10px;row-gap:6px;min-height:50px}
+.hw-panel.vert .hw-res{grid-template-columns:1fr}
 .hw-out{display:flex;flex-wrap:wrap;align-items:center;gap:3px;min-height:46px;padding:3px 6px;border-radius:9px;background:#26362f}
 .hw-panel.light .hw-out{background:#fbfaf6;box-shadow:inset 0 0 0 1px var(--line)}
 .hw-ch{min-width:36px;height:42px;padding:0 4px;border-radius:7px;font-size:27px;line-height:42px;color:var(--c);font-family:"UD Digi Kyokasho N-R","BIZ UDPGothic",var(--ui)}
 .hw-ch:hover{background:rgba(255,255,255,.12)}
 .hw-panel.light .hw-ch:hover{background:rgba(0,0,0,.06)}
 .hw-ch.sp{color:rgba(255,255,255,.3);font-size:18px}
-.hw-msg{font-size:13px;color:rgba(255,255,255,.7);display:flex;align-items:center;gap:8px;padding:0 4px}
+.hw-msg{font-size:13px;color:rgba(255,255,255,.7);display:flex;align-items:center;gap:8px;padding:0 4px;line-height:1.5}
 .hw-panel.light .hw-msg{color:var(--tx2)}
 .hw-msg.err{color:#ffb4a6;white-space:normal;line-height:1.5}
-.hw-panel.light .hw-msg.err{color:#b3261e}
+.hw-panel.light .hw-msg.err{color:var(--err)}
 .hw-dl{display:flex;flex-direction:column;gap:7px;padding:8px 6px;max-width:560px;flex:1 1 auto}
 .hw-dl .hw-msg{white-space:normal;line-height:1.6;padding:0}
 .hw-dlh{font-size:13.5px;font-weight:700;color:rgba(255,255,255,.92);letter-spacing:.02em}
@@ -65879,19 +66043,24 @@ function hwCss() {
 .hw-det summary{cursor:pointer;width:max-content}
 .hw-det code{display:block;margin-top:4px;font-family:ui-monospace,Consolas,monospace;font-size:11px;word-break:break-all;white-space:pre-wrap;user-select:text;-webkit-user-select:text;max-height:80px;overflow:auto}
 .hw-src{font-size:11px;color:var(--tx3);line-height:1.5}
-.hw-panel.light .hw-msg.err{color:var(--err)}
 .hw-alt{grid-column:2;display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:30px}
+.hw-panel.vert .hw-alt{grid-column:1}
 .hw-cand{padding:4px 11px;border:1px solid var(--line2);border-radius:999px;font-size:14px;background:var(--panel2)}
 .hw-cand:hover{border-color:var(--brass);color:var(--tx)}
-.hw-foot{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.hw-b{min-height:36px;padding:0 14px;border:1px solid var(--line2);border-radius:9px;background:var(--panel);font-size:13px}
+/* 操作 */
+.hw-bot{display:flex;align-items:flex-start;gap:16px}
+.hw-bot .hw-res{flex:1 1 auto;min-width:0}
+.hw-foot{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.hw-row{display:flex;gap:8px;align-items:center}
+.hw-panel.vert .hw-foot{flex-direction:column;align-items:stretch;gap:8px}
+.hw-panel.vert .hw-row .hw-b{flex:1 1 0;padding:0 8px}
+.hw-b{min-height:38px;padding:0 14px;border:1px solid var(--line2);border-radius:9px;background:var(--panel);font-size:13px;white-space:nowrap}
 .hw-b:hover{background:var(--panel2)}
+.hw-b:disabled{opacity:.45;cursor:default}
+.hw-b.on{background:var(--panel2);border-color:var(--brass);box-shadow:inset 0 0 0 1px var(--brass);font-weight:700}
 .hw-b.sm{min-height:28px;padding:0 10px}
-.hw-b.pri{background:var(--brass);border-color:var(--brass);color:var(--onBrass);font-weight:700;padding:0 22px;margin-left:4px}
-.hw-b.pri:disabled{opacity:.45;cursor:default}
-.hw-note{flex:1 1 160px;font-size:11px;color:var(--tx3);line-height:1.4;min-width:120px}
-.hw-cont{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--tx2);white-space:nowrap;cursor:pointer}
-.hw-cont input{width:16px;height:16px;accent-color:var(--brass)}
+.hw-b.pri{background:var(--brass);border-color:var(--brass);color:var(--onBrass);font-weight:700;padding:0 26px;font-size:14px}
+.hw-panel.vert .hw-b.pri{min-height:46px;font-size:15px}
 .hw-spin{width:14px;height:14px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;display:inline-block;animation:hwspin .8s linear infinite;opacity:.7;margin-left:4px}
 @keyframes hwspin{to{transform:rotate(360deg)}}
 .hw-menu{position:fixed;z-index:9100;display:grid;grid-template-columns:repeat(4,46px);gap:4px;padding:6px;background:var(--panel);
@@ -65900,7 +66069,8 @@ function hwCss() {
 .hw-mi:hover{background:var(--panel2)}
 .hw-mi.on{background:var(--brass);color:var(--onBrass)}
 .hw-mi.del{grid-column:1/-1;height:34px;font-size:12.5px;font-family:var(--ui);color:var(--err)}
-@media (pointer:coarse){.hw-sb{min-height:38px;padding:6px 14px}.hw-b{min-height:42px}.hw-c{width:32px;height:32px}.hw-x{width:40px;height:40px}}
+@media (pointer:coarse){.hw-sb{min-height:38px;padding:6px 14px}.hw-b{min-height:44px}.hw-c{width:32px;height:32px}}
+@media (max-width:1300px){.hw-panel.horz .hw-head .hw-note{display:none}}
 `;
   document.head.appendChild(el("style", { id: "hw-css", text: css }));
 }
