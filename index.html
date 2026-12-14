@@ -5927,7 +5927,7 @@ async function setLang(k) {
 const APP = {
   name: T("板書計画Studio"),
   kana: T("ばんしょけいかくスタジオ"),
-  version: "1.39.1",
+  version: "1.39.2",
   vendor: T("先生のための道具箱"),
   copyright: T("© 2026 先生のための道具箱"),
 };
@@ -24514,7 +24514,8 @@ mvReg("mv_angles", "math", { n: 3, labels: true, t: 0 }, {
       const a0 = Math.atan2(A[1] - P[1], A[0] - P[0]), a1 = Math.atan2(B[1] - P[1], B[0] - P[0]);
       let beta = a1 - a0; while (beta <= 0) beta += 2 * Math.PI;
       const rot = mvWrapA(sum - a0);
-      const st = 0.1 + i * 0.22, s = mvEase(mvSeg(t, st, st + 0.42));
+      /* どの角も t = 0.86 までに集め終わる（四角形の「エ」も最後まで届いて、ぴったり1回転の円になる） */
+      const len = 0.4, st = 0.1 + i * ((0.86 - 0.1 - len) / (n - 1)), s = mvEase(mvSeg(t, st, st + len));
       const Ps = S(P), pos = mvP(Ps, Q, s), ang = a0 + rot * s;
       /* もとの角の印 */
       g.save(); g.setLineDash(dashOf("dot", E.thin)); g.strokeStyle = cols[i]; g.lineWidth = E.thin;
@@ -60809,7 +60810,8 @@ function nfPlay(to) {
   cancelAnimationFrame(NFX.anim);
   if (to === undefined) to = nfT() >= 0.999 ? 0 : 1;
   NFX.to = to; NFX.animT = performance.now();
-  const ms = fxReduced() ? 1 : NF_MS;
+  /* 組み立ては利用者が押して見る動き。アニメーション効果オフのパソコンでも途中を見せる */
+  const ms = NF_MS;
   const step = now => {
     if (!nfFxNets().length) { NFX.anim = 0; return; }
     const dt = Math.min(80, now - NFX.animT);
@@ -61239,7 +61241,8 @@ function mvPlay() {
     let end = false;
     l.forEach(o => {
       const sp = mvSpec(o), c = mvCfg(o), ms = Math.max(200, (sp.dur ? sp.dur(c) : 5) * 1000) / ((Number(c.spd) || 1) * MVX.speed);
-      let t = mvTOf(o, c) + (fxReduced() ? 1 : dt / ms);
+      /* 再生は利用者が自分で押した動き。Windows の「アニメーション効果」オフ（prefers-reduced-motion）でも飛ばさない */
+      let t = mvTOf(o, c) + dt / ms;
       if (sp.loop) t %= 1; else if (t >= 1) { t = 1; end = true; }
       MVT.set(o.id, t);
     });
